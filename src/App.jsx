@@ -82,7 +82,7 @@ export default function App(){
     const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{display_name:authName.trim()||"Участник SkillSwap"}}});
     if(error)throw error;
     if(data.session){if(authName.trim())await supabase.from("profiles").update({display_name:authName.trim()}).eq("user_id",data.user.id);setAuthMessage("Аккаунт создан. Добро пожаловать!");}
-    else{setAuthMessage("Регистрация почти завершена. Проверь почту и подтверди адрес, затем войди.");setAuthMode("login")}
+    else{setAuthMessage("Supabase не выдал сессию после регистрации. Чтобы вход работал без подтверждения почты, отключи Confirm email в настройках Supabase: Authentication → Providers → Email.");setAuthMode("login")}
    }else{
     const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
     if(error)throw error;
