@@ -22,7 +22,7 @@ begin
   insert into public.profiles (user_id, display_name, coins, is_admin)
   values (
     new.id,
-    coalesce(nullif(trim(new.raw_user_meta_data->>'display_name'), ''), 'Участник SkillSwap'),
+    coalesce(nullif(trim(new.raw_user_meta_data->>'display_name'), ''), 'Участник Umlivo'),
     2,
     lower(coalesce(new.email, '')) = lower('alisevickonstantin@gmail.com')
   )
@@ -77,7 +77,7 @@ begin
   select
     p.user_id::uuid,
     coalesce(u.email::text, ''),
-    coalesce(p.display_name::text, 'Участник SkillSwap'),
+    coalesce(p.display_name::text, 'Участник Umlivo'),
     coalesce(p.coins::numeric, 0::numeric),
     u.created_at::timestamptz,
     coalesce(p.bio::text, ''),
@@ -142,8 +142,8 @@ $$;
 
 create table if not exists public.app_settings (
   id boolean primary key default true check (id = true),
-  app_name text not null default 'SkillSwap 15',
-  description text not null default 'Обмен знаниями за 15 минут',
+  app_name text not null default 'Umlivo',
+  description text not null default 'Обменивайся навыками, помогай другим и развивайся вместе.',
   registration_enabled boolean not null default true,
   maintenance_mode boolean not null default false,
   updated_at timestamptz not null default now()
