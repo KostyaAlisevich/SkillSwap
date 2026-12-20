@@ -121,6 +121,13 @@ export default function App(){
   });
   await Promise.all([refreshRequests(),refreshProfile(userId)]);
  };
+ // Обновляем список заданий в фоне, чтобы завершённые запросы
+ // исчезали и на странице ленты без ручного обновления.
+ useEffect(()=>{
+  if(!userId)return;
+  const interval=setInterval(()=>{refreshRequests()},5000);
+  return()=>clearInterval(interval);
+ },[userId]);
  useEffect(()=>{
   if(!userId)return;
   const channel=supabase.channel("skillswap-requests-"+userId)
