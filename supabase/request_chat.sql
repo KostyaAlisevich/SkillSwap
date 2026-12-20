@@ -1,4 +1,4 @@
--- SkillSwap 15: shared chat for accepted requests
+-- Umlivo: shared chat for accepted requests
 create table if not exists public.request_messages (
   id uuid primary key default gen_random_uuid(),
   request_id uuid not null references public.requests(id) on delete cascade,
