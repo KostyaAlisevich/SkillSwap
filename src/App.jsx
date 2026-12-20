@@ -3,16 +3,16 @@ import { ArrowRight, Clock3, Coins, Compass, HeartHandshake, Plus, Search, Send,
 import { supabase } from "./lib/supabase.js";
 
 const categories = ["Все", "Работа и учёба", "Языки", "Дом и хобби", "Технологии", "Творчество", "Другое"];
-const examples = [
-  {id:"a1",title:"Помогите разобраться со сводной таблицей в Excel",description:"Хочу научиться группировать данные и строить сводную таблицу.",category:"Работа и учёба",author:"Алина",initials:"А",rating:4.9,reviews:18,createdAt:Date.now()-300000},
-  {id:"a2",title:"Проверить короткое резюме на английском",description:"Нужен взгляд со стороны и несколько советов по формулировкам.",category:"Языки",author:"Марк",initials:"М",rating:4.8,reviews:12,createdAt:Date.now()-700000},
-  {id:"a3",title:"Как ухаживать за комнатным растением?",description:"Подскажите, как выбрать место и как часто поливать монстеру.",category:"Дом и хобби",author:"София",initials:"С",rating:5,reviews:7,createdAt:Date.now()-1200000},
-  {id:"a4",title:"Помогите выбрать ноутбук для учёбы",description:"Нужен ноутбук для браузера и документов. На что смотреть?",category:"Технологии",author:"Даниил",initials:"Д",rating:4.7,reviews:23,createdAt:Date.now()-2000000}
-];
 function Avatar({letter}){return <span className="avatar">{letter}</span>}
 function Modal({title,subtitle,onClose,children}){return <div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><section className="modal"><header className="modal-head"><div><small>SKILLSWAP 15</small><h2>{title}</h2><p>{subtitle}</p></div><button className="close" onClick={onClose}><X/></button></header>{children}</section></div>}
 export default function App(){
  const [userId,setUserId]=useState(null);
+ const [authMode,setAuthMode]=useState("signup");
+ const [email,setEmail]=useState("");
+ const [password,setPassword]=useState("");
+ const [authName,setAuthName]=useState("");
+ const [authBusy,setAuthBusy]=useState(false);
+ const [authMessage,setAuthMessage]=useState("");
  const [balance,setBalance]=useState(2);
  const [requests,setRequests]=useState([]);
  const [name,setName]=useState("Участник SkillSwap");
@@ -47,20 +47,41 @@ export default function App(){
  };
  useEffect(()=>{
   let alive=true;
+  if(!supabase){setAuthMessage("Не настроено подключение к Supabase. Добавь переменные окружения Vercel.");setLoading(false);return()=>{alive=false}}
   (async()=>{
    try{
-    let {data:{session}}=await supabase.auth.getSession();
-    let user=session?.user;
-    if(!user){const result=await supabase.auth.signInAnonymously();if(result.error)throw result.error;user=result.data.user}
+    const {data:{session},error}=await supabase.auth.getSession();
+    if(error)throw error;
     if(!alive)return;
-    setUserId(user.id);
-    await refreshProfile(user.id);
-    await refreshRequests();
-   }catch(error){if(alive)setToast("Supabase: "+(error.message||"ошибка подключения"))}
+    if(session?.user){setUserId(session.user.id);await refreshProfile(session.user.id);await refreshRequests()}
+   }catch(error){if(alive)setAuthMessage("Ошибка подключения: "+(error.message||"Failed to fetch"))}
    finally{if(alive)setLoading(false)}
   })();
-  return()=>{alive=false};
+  const {data:{subscription}}=supabase.auth.onAuthStateChange(async(_event,session)=>{
+   if(!alive)return;
+   const id=session?.user?.id||null;
+   setUserId(id);
+   if(id){await refreshProfile(id);await refreshRequests()}
+   else{setRequests([]);setBalance(0)}
+  });
+  return()=>{alive=false;subscription.unsubscribe()};
  },[]);
+ const submitAuth=async e=>{
+  e.preventDefault();setAuthBusy(true);setAuthMessage("");
+  try{
+   if(!supabase)throw new Error("Нет настроек Supabase. Проверь Vercel Environment Variables.");
+   if(authMode==="signup"){
+    const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{display_name:authName.trim()||"Участник SkillSwap"}}});
+    if(error)throw error;
+    if(data.session){setAuthMessage("Аккаунт создан. Добро пожаловать!");}
+    else{setAuthMessage("Регистрация почти завершена. Проверь почту и подтверди адрес, затем войди.");setAuthMode("login")}
+   }else{
+    const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
+    if(error)throw error;
+   }
+  }catch(error){setAuthMessage(error.message||"Не удалось выполнить запрос.")}
+  finally{setAuthBusy(false)}
+ };
  useEffect(()=>{
   if(!userId||loading)return;
   const timer=setTimeout(async()=>{
@@ -87,7 +108,7 @@ export default function App(){
  const complete=async()=>{const result=await supabase.rpc("complete_help_request",{p_request_id:session.id});if(result.error){setToast(result.error.message);return}const rated=await supabase.rpc("rate_help_request",{p_request_id:session.id,p_stars:stars});if(rated.error)setToast("Сессия завершена, но оценка не сохранилась: "+rated.error.message);else setToast("Сессия завершена. 1 Time Coin начислен на баланс.");await refreshProfile(userId);await refreshRequests();setReview(false);setSession(null);setPage("feed");setSeconds(900)};
  const addTag=(type,value)=>{const v=value.trim();if(!v)return;const setter=type==="offer"?setOffers:setWants;setter(xs=>xs.includes(v)?xs:[...xs,v])};
  const time=String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
- return <div className="app">
+ return <div className="app">\n  {!userId&&!loading?<main className="auth-screen"><section className="auth-card"><div className="auth-logo"><HeartHandshake/></div><small>SKILLSWAP 15</small><h1>{authMode==="signup"?"Создать аккаунт":"С возвращением"}</h1><p>{authMode==="signup"?"Зарегистрируйся, чтобы обмениваться знаниями и находить помощь.":"Войди в свой аккаунт SkillSwap."}</p><form onSubmit={submitAuth}>{authMode==="signup"&&<label>Как тебя зовут<input value={authName} onChange={e=>setAuthName(e.target.value)} maxLength="30" placeholder="Имя" required/></label>}<label>Электронная почта<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" required/></label><label>Пароль<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Минимум 6 символов" minLength="6" autoComplete={authMode==="signup"?"new-password":"current-password"} required/></label><button className="primary auth-submit" disabled={authBusy}>{authBusy?"Подождите…":authMode==="signup"?"Зарегистрироваться":"Войти"}</button></form>{authMessage&&<div className="auth-message">{authMessage}</div>}<button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"login":"signup");setAuthMessage("")}}>{authMode==="signup"?"Уже есть аккаунт? Войти":"Нет аккаунта? Зарегистрироваться"}</button></section></main>:null}\n  {userId&&<>
   <header className="topbar"><button className="brand" onClick={()=>setPage("feed")}><span className="brand-icon"><HeartHandshake/></span>SkillSwap <b>15</b></button><nav><button className={page==="feed"?"active":""} onClick={()=>setPage("feed")}><Compass/>Лента</button><button className={page==="profile"?"active":""} onClick={()=>setPage("profile")}><UserRound/>Профиль</button></nav><div className="top-right"><span className="coins"><Coins/> <b>{balance}</b> коинов</span><Avatar letter={name[0]||"Я"}/></div></header>
   {page==="feed"&&<main className="container">{loading&&<div className="empty">Подключаемся к SkillSwap…</div>}<section className="hero"><div><small>ОБМЕН ЗНАНИЯМИ · 15 МИНУТ</small><h1>У каждого есть чему<br/>научить другого.</h1><p>Попроси о небольшой помощи или поделись тем, что умеешь. 15 минут — один шаг к новому навыку.</p><button className="primary" onClick={()=>setShowCreate(true)}><Plus/>Создать запрос</button></div><div className="hero-art">🤝<span>💡</span><span>🎨</span></div></section>
    <div className="stats"><article><Coins/><b>{balance}</b><small>Твой баланс</small></article><article><HeartHandshake/><b>{requests.length}</b><small>Запросов в ленте</small></article><article><Clock3/><b>15 мин</b><small>Длительность помощи</small></article></div>
@@ -97,7 +118,7 @@ export default function App(){
     <div className="requests">{visible.length?visible.map(r=><article className="request" key={r.id}><div className="request-info"><small className="tag">{r.category}</small><h3>{r.title}</h3><p>{r.description}</p><div className="author"><Avatar letter={r.initials}/>{r.author}<span><Star fill="currentColor"/> {Number(r.rating).toFixed(1)}</span><small>· {r.reviews} отзывов</small></div></div><div className="request-action"><small><Clock3/> 15 минут · 1 коин</small>{r.owner_id===userId?<button className="secondary" disabled>Ваш запрос</button>:<button className="primary" onClick={()=>begin(r)}>Помочь за 15 минут <ArrowRight/></button>}</div></article>):<div className="empty">Ничего не найдено. Попробуй изменить поиск.</div>}</div>
    </section><footer>Каждая сессия длится 15 минут · Делись знаниями 💙</footer></main>}
   {page==="profile"&&<main className="container"><div className="page-title"><small>ТВОЯ СТРАНИЦА</small><h1>Мой профиль</h1><p>Расскажи сообществу, чем можешь помочь и чему хочешь научиться.</p></div><div className="profile-grid"><section className="panel"><Avatar letter={name[0]||"Я"}/><h2>{name}</h2><label>Имя<input value={name} onChange={e=>setName(e.target.value)} maxLength="30"/></label><p className="muted">Профиль хранится в Supabase и доступен при входе с этого устройства.</p></section><section className="panel"><h3>Баланс Time Coins</h3><strong className="balance-large">🪙 {balance}</strong><p className="muted">1 коин — одна 15-минутная помощь.</p></section><SkillBox title="Могу помочь с" values={offers} add={v=>addTag("offer",v)} remove={v=>setOffers(xs=>xs.filter(x=>x!==v))}/><SkillBox title="Хочу научиться" values={wants} add={v=>addTag("want",v)} remove={v=>setWants(xs=>xs.filter(x=>x!==v))}/></div></main>}
-  {page==="session"&&session&&<main className="session container"><button className="back" onClick={()=>{setRunning(false);setPage("feed")}}>← Назад к запросам</button><div className="session-grid"><section className="panel timer-panel"><small>15-МИНУТНАЯ СЕССИЯ</small><h2>Время помогать!</h2><div className="timer">{time}</div><p className="muted">Помощь для пользователя {session.author}</p><button className="secondary full" disabled={seconds===0} onClick={()=>setRunning(v=>!v)}>{running?"Пауза":"Продолжить"}</button><button className="primary full" onClick={finish}>Завершить сессию</button></section><section className="panel chat"><header><Avatar letter={session.initials}/><b>{session.author}</b></header><div className="messages">{messages.map(m=><div className={m.mine?"message mine":"message"} key={m.id}>{m.text}</div>)}</div><form onSubmit={send}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Напишите сообщение..."/><button className="primary"><Send/></button></form><small className="muted">Чат пока демонстрационный и не синхронизируется между устройствами.</small></section></div></main>}
+  {page==="session"&&session&&<main className="session container"><button className="back" onClick={()=>{setRunning(false);setPage("feed")}}>← Назад к запросам</button><div className="session-grid"><section className="panel timer-panel"><small>15-МИНУТНАЯ СЕССИЯ</small><h2>Время помогать!</h2><div className="timer">{time}</div><p className="muted">Помощь для пользователя {session.author}</p><button className="secondary full" disabled={seconds===0} onClick={()=>setRunning(v=>!v)}>{running?"Пауза":"Продолжить"}</button><button className="primary full" onClick={finish}>Завершить сессию</button></section><section className="panel chat"><header><Avatar letter={session.initials}/><b>{session.author}</b></header><div className="messages">{messages.map(m=><div className={m.mine?"message mine":"message"} key={m.id}>{m.text}</div>)}</div><form onSubmit={send}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Напишите сообщение..."/><button className="primary"><Send/></button></form><small className="muted">Переписка этой сессии пока доступна только на этом устройстве.</small></section></div></main>}
   {showCreate&&<Modal title="Создать запрос" subtitle="Опиши задачу — сообщество найдёт решение." onClose={()=>setShowCreate(false)}><form onSubmit={addRequest}><label>Заголовок<input name="title" required maxLength="90" placeholder="Например, помогите с Excel"/></label><label>Описание<textarea name="description" required rows="4" maxLength="500" placeholder="Что нужно сделать?"/></label><label>Категория<select name="category">{categories.slice(1).map(c=><option key={c}>{c}</option>)}</select></label><p className="notice">🪙 При публикации резервируется 1 коин. Баланс: {balance}</p><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowCreate(false)}>Отмена</button><button className="primary" disabled={balance<1}>Опубликовать</button></div></form></Modal>}
   {review&&<Modal title="Как прошла помощь?" subtitle="Оцени совместную работу." onClose={()=>setReview(false)}><div className="star-picker">{[1,2,3,4,5].map(n=><button key={n} className={n<=stars?"on":""} onClick={()=>setStars(n)}>★</button>)}</div><div className="modal-actions"><button className="secondary" onClick={complete}>Позже</button><button className="primary" onClick={complete}>Отправить отзыв</button></div></Modal>}
   {toast&&<div className="toast">{toast}</div>}
