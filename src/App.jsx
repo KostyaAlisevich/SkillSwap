@@ -51,9 +51,10 @@ export default function App(){
   if(error){setToast("Не удалось загрузить ленту: "+error.message);return}
   const ids=[...new Set((data||[]).flatMap(r=>[r.owner_id,r.helper_id].filter(Boolean)))];
   let people=[];
-  if(ids.length){const result=await supabase.from("profiles").select("user_id,display_name").in("user_id",ids);people=result.data||[]}
+  if(ids.length){const result=await supabase.from("profiles").select("user_id,display_name,skills_offered").in("user_id",ids);people=result.data||[]}
   const names=new Map(people.map(p=>[p.user_id,p.display_name]));
-  setRequests((data||[]).map(r=>({...r,author:names.get(r.owner_id)||"Участник",initials:(names.get(r.owner_id)||"У")[0],helperName:names.get(r.helper_id)||"Исполнитель",helperInitials:(names.get(r.helper_id)||"И")[0],createdAt:new Date(r.created_at).getTime()})));
+  const offeredSkills=new Map(people.map(p=>[p.user_id,p.skills_offered||[]]));
+  setRequests((data||[]).map(r=>({...r,author:names.get(r.owner_id)||"Участник",initials:(names.get(r.owner_id)||"У")[0],helperName:names.get(r.helper_id)||"Исполнитель",helperInitials:(names.get(r.helper_id)||"И")[0],authorSkills:offeredSkills.get(r.owner_id)||[],createdAt:new Date(r.created_at).getTime()})));
  };
  useEffect(()=>{
   let alive=true;
@@ -72,7 +73,7 @@ export default function App(){
    const id=session?.user?.id||null;
    setUserId(id);
    if(id){setSettingsEmail(session.user.email||"");if(event==="SIGNED_IN"){setProfileReady(false);Promise.resolve().then(async()=>{if(alive){await refreshProfile(id);await refreshRequests()}})}}
-   else{setProfileReady(false);setRequests([]);setBalance(0)}
+   else{setProfileReady(false);setRequests([]);setBalance(0);setSession(null);setActiveChatId(null);setMessages([]);setDraft("");setReview(false)}
   });
   return()=>{alive=false;subscription.unsubscribe()};
  },[]);
@@ -85,7 +86,7 @@ export default function App(){
    if(authMode==="signup"){
     const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{display_name:authName.trim()||"Участник SkillSwap"}}});
     if(error)throw error;
-    if(data.session){if(authName.trim())await supabase.from("profiles").update({display_name:authName.trim()}).eq("user_id",data.user.id);setAuthMessage("Аккаунт создан. Добро пожаловать!");}
+    if(data.session){if(authName.trim()){const {error:profileError}=await supabase.from("profiles").update({display_name:authName.trim()}).eq("user_id",data.user.id);if(profileError)throw profileError;}setSettingsEmail(data.user.email||"");await refreshProfile(data.user.id);setAuthMessage("Аккаунт создан. Добро пожаловать!");}
     else{setAuthMessage("Supabase не выдал сессию после регистрации. Чтобы вход работал без подтверждения почты, отключи Confirm email в настройках Supabase: Authentication → Providers → Email.");setAuthMode("login")}
    }else{
     const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
@@ -97,7 +98,7 @@ export default function App(){
  useEffect(()=>{
   if(!userId||loading||!profileReady)return;
   const timer=setTimeout(async()=>{
-   const {error}=await supabase.from("profiles").update({display_name:name,skills_offered:offers,skills_wanted:wants,bio,avatar_url:avatarUrl||null,profile_public:profilePublic}).eq("user_id",userId);
+   const {error}=await supabase.from("profiles").update({display_name:name.trim()||"Участник SkillSwap",skills_offered:offers,skills_wanted:wants,bio,avatar_url:avatarUrl||null,profile_public:profilePublic}).eq("user_id",userId);
    if(error)setToast("Не удалось сохранить профиль: "+error.message);
   },600);
   return()=>clearTimeout(timer);
@@ -215,13 +216,13 @@ export default function App(){
    setSession(current=>current?.id===latest.id?{...current,...latest}:current);
   }
  },[requests,session?.id,session?.session_ends_at]);
- const visible=useMemo(()=>requests.filter(r=>r.status==="open"&&(filter==="Все"||r.category===filter)&&[r.title,r.description,r.author].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.createdAt-a.createdAt),[requests,filter,query]);
+ const visible=useMemo(()=>requests.filter(r=>r.status==="open"&&(filter==="Все"||r.category===filter)&&[r.title,r.description,r.author,(r.authorSkills||[]).join(" ")].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.createdAt-a.createdAt),[requests,filter,query]);
  const myActiveRequests=useMemo(()=>requests.filter(r=>r.owner_id===userId&&r.status==="in_progress"),[requests,userId]);
  const myAcceptedRequests=useMemo(()=>requests.filter(r=>r.helper_id===userId&&r.status==="in_progress"),[requests,userId]);
  const openRequestChat=async r=>{setSession({...r,role:r.owner_id===userId?"owner":"helper"});setActiveChatId(r.id);setMessages([]);setDraft("");setPage("session");if(r.session_ends_at)setSeconds(Math.max(0,Math.ceil((new Date(r.session_ends_at).getTime()-Date.now())/1000)));const {data,error}=await supabase.from("request_messages").select("*").eq("request_id",r.id).order("created_at",{ascending:true});if(error){setToast("Не удалось открыть чат: "+error.message);return}setMessages((data||[]).map(m=>({...m,text:m.body,mine:m.sender_id===userId})));};
  const addRequest=async e=>{e.preventDefault();if(!userId){setToast("Подключаем аккаунт, попробуй ещё раз.");return}const f=new FormData(e.currentTarget);const {error}=await supabase.rpc("create_help_request",{p_title:f.get("title"),p_description:f.get("description"),p_category:f.get("category")});if(error){setToast(error.message.includes("Недостаточно")?"Недостаточно Time Coins.":error.message);return}await refreshProfile(userId);await refreshRequests();setShowCreate(false);setToast("Запрос опубликован в общей ленте.")};
  const begin=async r=>{const {error}=await supabase.rpc("claim_help_request",{p_request_id:r.id});if(error){setToast(error.message);return}await refreshRequests();const {data:claimed,error:loadError}=await supabase.from("requests").select("*").eq("id",r.id).single();if(loadError){setToast("Задание принято, но таймер не загрузился: "+loadError.message);return}await openRequestChat({...r,...claimed,helper_id:userId,helperName:name,helperInitials:(name||"И")[0],role:"helper"})};
- const send=async e=>{e.preventDefault();if(!draft.trim()||!activeChatId)return;const body=draft.trim();setDraft("");const {error}=await supabase.from("request_messages").insert({request_id:activeChatId,sender_id:userId,body});if(error){setToast("Не удалось отправить сообщение: "+error.message);setDraft(body)}};
+ const send=async e=>{e.preventDefault();if(!draft.trim()||!activeChatId)return;const body=draft.trim();setDraft("");const {data,error}=await supabase.from("request_messages").insert({request_id:activeChatId,sender_id:userId,body}).select("*").single();if(error){setToast("Не удалось отправить сообщение: "+error.message);setDraft(body);return}setMessages(xs=>xs.some(x=>x.id===data.id)?xs:[...xs,{...data,text:data.body,mine:true}])};
  const toggleTimer=async()=>{
   if(!session?.id||timerBusy)return;
   setTimerBusy(true);
@@ -251,7 +252,7 @@ export default function App(){
     <button type="button" className={page==="settings"?"active":""} onClick={()=>setPage("settings")}><Settings/><span>Настройки</span></button>
   </div>
   {page==="feed"&&<main className="container">{loading&&<div className="empty">Подключаемся к SkillSwap…</div>}<section className="hero"><div><small>ОБМЕН ЗНАНИЯМИ · 15 МИНУТ</small><h1>У каждого есть чему<br/>научить другого.</h1><p>Попроси о небольшой помощи или поделись тем, что умеешь. 15 минут — один шаг к новому навыку.</p><button className="primary" onClick={()=>setShowCreate(true)}><Plus/>Создать запрос</button></div><div className="hero-art">🤝<span>💡</span><span>🎨</span></div></section>
-   <div className="stats"><article><Coins/><b>{balance}</b><small>Твой баланс</small></article><article><HeartHandshake/><b>{requests.length}</b><small>Запросов в ленте</small></article><article><Clock3/><b>15 мин</b><small>Длительность помощи</small></article></div>
+   <div className="stats"><article><Coins/><b>{balance}</b><small>Твой баланс</small></article><article><HeartHandshake/><b>{requests.filter(r=>r.status==="open").length}</b><small>Открытых запросов</small></article><article><Clock3/><b>15 мин</b><small>Длительность помощи</small></article></div>
    {myActiveRequests.length>0&&<section className="my-active-requests"><div className="active-heading"><span>В РАБОТЕ</span><b>Мои задания</b></div>{myActiveRequests.map(r=><article className="active-request-card" key={r.id}><div><small className="active-status">Исполнитель найден</small><h3>{r.title}</h3><p>Выполняет: <b>{r.helperName}</b></p></div><button className="primary" onClick={()=>openRequestChat(r)}><Send/> Открыть чат</button></article>)}</section>}{myAcceptedRequests.length>0&&<section className="my-active-requests accepted-requests"><div className="active-heading"><span>ТЫ ПОМОГАЕШЬ</span><b>Принятые мной задания</b></div>{myAcceptedRequests.map(r=><article className="active-request-card" key={r.id}><div><small className="active-status">Ты исполнитель</small><h3>{r.title}</h3><p>Заказчик: <b>{r.author}</b></p></div><button className="primary" onClick={()=>openRequestChat(r)}><Send/> Открыть чат</button></article>)}</section>}<section><div className="section-title"><div><h2>Кому нужна помощь?</h2><p>Выбери запрос и поделись своими знаниями.</p></div><button className="primary desktop" onClick={()=>setShowCreate(true)}><Plus/>Новый запрос</button></div>
     <label className="search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск по запросам и навыкам..."/></label>
     <div className="filters">{categories.map(c=><button key={c} className={filter===c?"selected":""} onClick={()=>setFilter(c)}>{c}</button>)}</div>
