@@ -246,3 +246,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .blocked-user button{font-size:10px;padding:7px 9px}
 @media(max-width:760px){.container{padding-bottom:105px}.hub-section{padding-bottom:10px}.blocked-user{align-items:flex-start;flex-direction:column}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+.guardian-ack{display:flex!important;grid-template-columns:20px minmax(0,1fr)!important;align-items:flex-start;gap:10px!important;padding:12px;border:1px solid #d9e6f3;border-radius:11px;background:#f5f9ff;color:#47627e!important;font-size:11px!important;line-height:1.5}
+.guardian-ack input{width:17px!important;height:17px;min-width:17px;margin:1px 0 0;accent-color:var(--blue)}
