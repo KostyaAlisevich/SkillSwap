@@ -4,6 +4,10 @@
 alter table public.profiles
   add column if not exists is_admin boolean not null default false;
 
+-- Founder can control whether the founder badge is shown on their profile.
+alter table public.profiles
+  add column if not exists founder_badge_visible boolean not null default true;
+
 -- Promote the requested account now if it already exists.
 update public.profiles p
 set is_admin = true
