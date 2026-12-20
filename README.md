@@ -1,34 +1,59 @@
 # SkillSwap 15
 
-Mobile-first React + Vite skill-exchange app.
+Мобильное приложение для обмена навыками: пользователь публикует запрос, другой участник принимает его, общается с автором в общем чате и помогает в течение 15 минут.
 
-## Run locally
+## Технологии
+
+- React 18 + Vite 5
+- Supabase Auth (email/password)
+- Supabase PostgreSQL, Row Level Security и Realtime
+- Vercel
+
+## Локальный запуск
+
 ```bash
 npm install
 cp .env.example .env.local
 npm run dev
 ```
 
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local`.
+Переменные окружения: `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY`.
 
-## Supabase setup
-1. Open the Supabase SQL Editor for your project.
-2. Run the complete script in `supabase/schema.sql`.
-3. In Supabase Dashboard, open Authentication settings and enable **Anonymous Sign-Ins**. The MVP uses a persistent anonymous account per browser; email / Google login is not implemented yet.
-4. In Project Settings → API, copy the Publishable key into `VITE_SUPABASE_PUBLISHABLE_KEY`.
+Используй только Publishable/anon key на клиенте. Service role key нельзя помещать в Vite-переменные или браузерный код.
 
-## Vercel setup
-In Vercel → Project → Settings → Environment Variables, add:
-- `VITE_SUPABASE_URL` = `https://lmigfspqijodvebymfai.supabase.co`
-- `VITE_SUPABASE_PUBLISHABLE_KEY` = your Supabase publishable key
+## Настройка Supabase
 
-Apply to Production (and Preview if needed), save, then redeploy.
+Для новой базы выполни SQL-файлы в SQL Editor в следующем порядке:
 
-## Current backend scope
-- Supabase anonymous authentication with a persistent browser session.
-- Profiles, skill tags, Time Coin balance, and shared requests stored in Supabase.
-- Database RPCs debit one coin when publishing, let another user claim an open request, and award one coin when the helper completes it.
-- Row Level Security is enabled for profiles and requests.
-- Request feed uses Supabase Realtime.
+1. `supabase/schema.sql` — базовые таблицы, профиль, запросы, RLS и RPC.
+2. `supabase/profile_settings.sql` — дополнительные поля профиля и приватность.
+3. `supabase/request_chat.sql` — общий чат и Realtime.
+4. `supabase/session_timer.sql` — общий 15-минутный таймер, пауза и продолжение.
+5. `supabase/realtime_inactivity.sql` — автоматическое закрытие после двух минут без сообщений.
+6. `supabase/session_owner_controls.sql` — завершение сессии и отзыв только создателем; один отзыв на запрос.
 
-The session chat is still a local demo and does not sync between users. Email / Google authentication, file uploads, moderation, dispute handling, and robust session recovery are not implemented. Test the coin flow with separate browser profiles before inviting users.
+Не запускай старую базовую схему поверх заполненной базы без резервной копии. SQL-файлы — это миграции, их порядок важен.
+
+## Логика Time Coins и сессии
+
+- Новый аккаунт получает 2 Time Coins.
+- Публикация запроса резервирует 1 Coin.
+- При успешном завершении создателем исполнитель получает 1 Coin.
+- Если два участника не обмениваются сообщениями 2 минуты, запрос автоматически закрывается.
+- Если перед закрытием было сообщение, 0,5 Coin получает отправитель последнего сообщения.
+- Если сообщений не было, запрос закрывается без бонуса.
+- Создатель запроса может завершить сессию и оставить не более одного отзыва.
+- Оба участника получают обновления через Realtime; клиент дополнительно проверяет состояние в фоне.
+
+## Vercel
+
+Добавь переменные окружения:
+
+- `VITE_SUPABASE_URL=https://lmigfspqijodvebymfai.supabase.co`
+- `VITE_SUPABASE_PUBLISHABLE_KEY` — Publishable key из Supabase.
+
+После изменения переменных выполни Redeploy. Если нужен вход сразу после регистрации, отключи подтверждение почты в настройках Supabase.
+
+## Безопасность
+
+Не добавляй секретные ключи Supabase в GitHub. Перед публичным запуском проверь RLS и сценарии с двумя разными аккаунтами.
