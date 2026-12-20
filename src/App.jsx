@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Clock3, Coins, Compass, HeartHandshake, Plus, Search, Send, Star, UserRound, X, Settings, LogOut, Mail, Lock, Camera, Save, Pause, Play } from "lucide-react";
 import { supabase } from "./lib/supabase.js";
 
