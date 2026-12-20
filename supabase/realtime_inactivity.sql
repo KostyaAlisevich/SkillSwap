@@ -7,6 +7,7 @@ ALTER TABLE public.profiles
 
 ALTER TABLE public.requests
   ADD COLUMN IF NOT EXISTS last_activity_at timestamptz,
+  ADD COLUMN IF NOT EXISTS last_activity_by uuid REFERENCES auth.users(id),
   ADD COLUMN IF NOT EXISTS completed_at timestamptz,
   ADD COLUMN IF NOT EXISTS completion_reason text;
 
@@ -19,7 +20,8 @@ SET search_path = public
 AS $$
 BEGIN
   UPDATE public.requests
-  SET last_activity_at = now()
+  SET last_activity_at = now(),
+      last_activity_by = NEW.sender_id
   WHERE id = NEW.request_id
     AND status = 'in_progress';
   RETURN NEW;
@@ -54,6 +56,7 @@ BEGIN
       session_paused_at = NULL,
       session_remaining_seconds = NULL,
       last_activity_at = now(),
+      last_activity_by = NULL,
       completed_at = NULL,
       completion_reason = NULL
   WHERE id = p_request_id
@@ -78,7 +81,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_helper_id uuid;
+  v_reward_user_id uuid;
 BEGIN
   UPDATE public.requests
   SET status = 'completed',
@@ -89,20 +92,21 @@ BEGIN
       session_remaining_seconds = 0
   WHERE id = p_request_id
     AND status = 'in_progress'
+    AND session_paused_at IS NULL
     AND auth.uid() IN (owner_id, helper_id)
+    AND last_activity_by IS NOT NULL
     AND COALESCE(last_activity_at, session_started_at, created_at)
         <= now() - interval '2 minutes'
-  RETURNING helper_id INTO v_helper_id;
+  RETURNING last_activity_by INTO v_reward_user_id;
 
   IF NOT FOUND THEN
     RETURN false;
   END IF;
 
-  IF v_helper_id IS NOT NULL THEN
-    UPDATE public.profiles
-    SET coins = coins + 0.5
-    WHERE user_id = v_helper_id;
-  END IF;
+  -- The participant who sent the last message receives the 0.5 coin.
+  UPDATE public.profiles
+  SET coins = coins + 0.5
+  WHERE user_id = v_reward_user_id;
 
   RETURN true;
 END;
@@ -114,6 +118,7 @@ GRANT EXECUTE ON FUNCTION public.check_help_session_inactivity(uuid) TO authenti
 -- Existing active sessions begin their inactivity window from this migration.
 UPDATE public.requests
 SET last_activity_at = now(),
+    last_activity_by = NULL,
     session_started_at = COALESCE(session_started_at, now()),
     session_ends_at = COALESCE(session_ends_at, now() + interval '15 minutes')
 WHERE status = 'in_progress'
@@ -133,13 +138,14 @@ DECLARE
   v_session record;
 BEGIN
   FOR v_session IN
-    SELECT id, owner_id
+    SELECT id
     FROM public.requests
     WHERE status = 'in_progress'
+      AND session_paused_at IS NULL
+      AND last_activity_by IS NOT NULL
       AND COALESCE(last_activity_at, session_started_at, created_at)
           <= now() - interval '2 minutes'
   LOOP
-    -- Use the same secured atomic function's logic via a direct server-side update.
     WITH closed AS (
       UPDATE public.requests
       SET status = 'completed',
@@ -150,12 +156,13 @@ BEGIN
           session_remaining_seconds = 0
       WHERE id = v_session.id
         AND status = 'in_progress'
-      RETURNING helper_id
+        AND session_paused_at IS NULL
+      RETURNING last_activity_by
     )
     UPDATE public.profiles p
     SET coins = p.coins + 0.5
     FROM closed
-    WHERE p.user_id = closed.helper_id;
+    WHERE p.user_id = closed.last_activity_by;
   END LOOP;
 END;
 $$;
