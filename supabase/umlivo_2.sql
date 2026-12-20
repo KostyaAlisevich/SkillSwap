@@ -155,10 +155,10 @@ end $$;
 
 create or replace function public.umlivo_is_founder()
 returns boolean language sql stable security definer set search_path = ''
-as $
+as $fn$
   select exists(select 1 from auth.users u
     where u.id=auth.uid() and lower(coalesce(u.email,''))='alisevickonstantin@gmail.com');
-$;
+$fn$;
 
 drop policy if exists "request_reviews_read" on public.request_reviews;
 create policy "request_reviews_read" on public.request_reviews for select to authenticated using (true);
@@ -377,20 +377,20 @@ end; $$;
 
 create or replace function public.umlivo_notify_request_review()
 returns trigger language plpgsql security definer set search_path = ''
-as $
+as $fn$
 begin
   insert into public.notifications(user_id,actor_id,type,title,body,entity_id)
   values(NEW.recipient_id,NEW.reviewer_id,'request_review','Новый отзыв',
     'Тебе оставили оценку: '||NEW.rating||' из 5.',NEW.request_id);
   return NEW;
-end; $;
+end; $fn$;
 drop trigger if exists umlivo_request_review_notification on public.request_reviews;
 create trigger umlivo_request_review_notification after insert on public.request_reviews
 for each row execute function public.umlivo_notify_request_review();
 
 create or replace function public.umlivo_notify_request_completed()
 returns trigger language plpgsql security definer set search_path = ''
-as $
+as $fn$
 begin
   if OLD.status is distinct from NEW.status and NEW.status='completed' then
     insert into public.notifications(user_id,type,title,body,entity_id)
@@ -401,15 +401,16 @@ begin
     end if;
   end if;
   return NEW;
-end; $;
+end; $fn$;
 drop trigger if exists umlivo_request_completed_notification on public.requests;
 create trigger umlivo_request_completed_notification after update of status on public.requests
 for each row execute function public.umlivo_notify_request_completed();
 
-\n-- Notifications for new messages and learning achievements.
+
+-- Notifications for new messages and learning achievements.
 create or replace function public.umlivo_notify_request_message()
 returns trigger language plpgsql security definer set search_path = ''
-as $
+as $fn$
 declare v_target uuid;
 begin
   select case when r.owner_id=NEW.sender_id then r.helper_id else r.owner_id end
@@ -419,14 +420,14 @@ begin
     values(v_target,NEW.sender_id,'request_message','Новое сообщение',left(NEW.body,140),NEW.request_id);
   end if;
   return NEW;
-end; $;
+end; $fn$;
 drop trigger if exists umlivo_notify_request_message on public.request_messages;
 create trigger umlivo_notify_request_message after insert on public.request_messages
 for each row execute function public.umlivo_notify_request_message();
 
 create or replace function public.umlivo_notify_achievements()
 returns trigger language plpgsql security definer set search_path = ''
-as $
+as $fn$
 declare item jsonb;
 begin
   for item in select value from jsonb_array_elements(coalesce(NEW.achievements,'[]'::jsonb))
@@ -441,7 +442,7 @@ begin
     end if;
   end loop;
   return NEW;
-end; $;
+end; $fn$;
 drop trigger if exists umlivo_achievement_notification on public.profiles;
 create trigger umlivo_achievement_notification after update of achievements on public.profiles
 for each row when (NEW.achievements is distinct from OLD.achievements)
@@ -450,12 +451,12 @@ execute function public.umlivo_notify_achievements();
 -- Followed users appear in the skills discovery area and can notify followers.
 create or replace function public.umlivo_notify_follow()
 returns trigger language plpgsql security definer set search_path = ''
-as $
+as $fn$
 begin
   insert into public.notifications(user_id,actor_id,type,title,body)
   values(NEW.followed_id,NEW.follower_id,'new_follower','Новый подписчик','Кто-то добавил тебя в избранное.');
   return NEW;
-end; $;
+end; $fn$;
 drop trigger if exists umlivo_follow_notification on public.user_follows;
 create trigger umlivo_follow_notification after insert on public.user_follows
 for each row execute function public.umlivo_notify_follow();
@@ -467,7 +468,7 @@ alter table public.teacher_lessons
 
 create or replace function public.umlivo_send_lesson_reminders()
 returns void language plpgsql security definer set search_path = ''
-as $
+as $fn$
 declare l record;
 begin
   for l in
@@ -494,19 +495,20 @@ begin
     values(l.teacher_id,'lesson_reminder','Занятие через час',l.title||' · '||to_char(l.starts_at,'DD.MM HH24:MI'),l.id),
           (l.learner_id,'lesson_reminder','Занятие через час',l.title||' · '||to_char(l.starts_at,'DD.MM HH24:MI'),l.id);
   end loop;
-end; $;
+end; $fn$;
 
 create extension if not exists pg_cron;
-do $
+do $do$
 declare j record;
 begin
   for j in select jobid from cron.job where jobname='umlivo-lesson-reminders' loop
     perform cron.unschedule(j.jobid);
   end loop;
   perform cron.schedule('umlivo-lesson-reminders','*/15 * * * *','select public.umlivo_send_lesson_reminders();');
-end $;
+end $do$;
 
-\n-- XP/level are recalculated safely by one database trigger.
+
+-- XP/level are recalculated safely by one database trigger.
 create or replace function public.umlivo_sync_level()
 returns trigger language plpgsql set search_path = ''
 as $$
@@ -542,41 +544,41 @@ alter table public.request_messages
 
 create or replace function public.umlivo_mark_request_messages_read(p_request_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $
+as $fn$
 begin
   if not exists(select 1 from public.requests r where r.id=p_request_id and auth.uid() in (r.owner_id,r.helper_id)) then
     raise exception 'Чат недоступен';
   end if;
   update public.request_messages set read_at=now()
   where request_id=p_request_id and sender_id<>auth.uid() and read_at is null;
-end; $;
+end; $fn$;
 
 create or replace function public.umlivo_edit_request_message(p_message_id uuid,p_body text)
 returns void language plpgsql security definer set search_path = ''
-as $
+as $fn$
 begin
   update public.request_messages m set body=trim(p_body),edited_at=now()
   where m.id=p_message_id and m.sender_id=auth.uid()
     and exists(select 1 from public.requests r where r.id=m.request_id and r.status='in_progress' and auth.uid() in (r.owner_id,r.helper_id))
     and char_length(trim(p_body)) between 1 and 2000;
   if not found then raise exception 'Нельзя изменить это сообщение'; end if;
-end; $;
+end; $fn$;
 
 create or replace function public.umlivo_delete_request_message(p_message_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $
+as $fn$
 begin
   update public.request_messages m set body='Сообщение удалено',is_deleted=true,edited_at=now()
   where m.id=p_message_id and m.sender_id=auth.uid()
     and exists(select 1 from public.requests r where r.id=m.request_id and r.status='in_progress' and auth.uid() in (r.owner_id,r.helper_id));
   if not found then raise exception 'Нельзя удалить это сообщение'; end if;
-end; $;
+end; $fn$;
 
 create or replace function public.admin_list_user_reports()
 returns table(report_id uuid,reporter_id uuid,reporter_name text,reported_user_id uuid,reported_name text,
   request_id uuid,reason text,status text,created_at timestamptz)
 language plpgsql security definer set search_path = ''
-as $
+as $fn$
 begin
   if not public.is_skill_swap_admin() then raise exception 'Недостаточно прав администратора'; end if;
   return query select r.id,r.reporter_id,coalesce(p1.display_name,'Участник'),r.reported_user_id,
@@ -585,19 +587,20 @@ begin
   left join public.profiles p1 on p1.user_id=r.reporter_id
   left join public.profiles p2 on p2.user_id=r.reported_user_id
   order by r.created_at desc;
-end; $;
+end; $fn$;
 
 create or replace function public.admin_review_user_report(p_report_id uuid,p_status text)
 returns void language plpgsql security definer set search_path = ''
-as $
+as $fn$
 begin
   if not public.is_skill_swap_admin() then raise exception 'Недостаточно прав администратора'; end if;
   if p_status not in ('reviewing','resolved','rejected') then raise exception 'Недопустимый статус жалобы'; end if;
   update public.user_reports set status=p_status where id=p_report_id;
   if not found then raise exception 'Жалоба не найдена'; end if;
-end; $;
+end; $fn$;
 
-\nrevoke all on function public.umlivo_is_founder() from public, anon;
+
+revoke all on function public.umlivo_is_founder() from public, anon;
 revoke all on function public.umlivo_apply_teacher(text,text,integer,text,text,text,text,text) from public, anon;
 revoke all on function public.umlivo_founder_decide_teacher(uuid,boolean,text) from public, anon;
 revoke all on function public.umlivo_teacher_directory() from public, anon;
