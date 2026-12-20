@@ -10,6 +10,7 @@ export default function AdminPanel({ onToast }) {
   const [busy, setBusy] = useState(false);
   const [coinAmounts, setCoinAmounts] = useState({});
   const [coinReasons, setCoinReasons] = useState({});
+  const [profileEdits, setProfileEdits] = useState({});
   const [tab, setTab] = useState("users");
 
   const load = async () => {
@@ -57,6 +58,24 @@ export default function AdminPanel({ onToast }) {
     await load();
   };
 
+  const saveUserProfile = async user => {
+    const edit = profileEdits[user.user_id] || user;
+    setBusy(true);
+    const { error } = await supabase.rpc("admin_update_user_profile", {
+      p_user_id: user.user_id,
+      p_display_name: edit.display_name || "",
+      p_bio: edit.bio || "",
+      p_skills_offered: typeof edit.skills_offered === "string" ? edit.skills_offered.split(",").map(x => x.trim()).filter(Boolean) : (edit.skills_offered || []),
+      p_skills_wanted: typeof edit.skills_wanted === "string" ? edit.skills_wanted.split(",").map(x => x.trim()).filter(Boolean) : (edit.skills_wanted || []),
+      p_avatar_url: edit.avatar_url || "",
+      p_profile_public: Boolean(edit.profile_public)
+    });
+    setBusy(false);
+    if (error) return onToast?.("Не удалось изменить профиль: " + error.message);
+    onToast?.("Профиль пользователя обновлён.");
+    await load();
+  };
+
   const saveSettings = async () => {
     setBusy(true);
     const { error } = await supabase.rpc("admin_update_settings", {
@@ -100,7 +119,7 @@ export default function AdminPanel({ onToast }) {
             <label>Причина<input value={coinReasons[user.user_id] ?? ""} onChange={event => setCoinReasons(current => ({ ...current, [user.user_id]: event.target.value }))} maxLength="160" placeholder="Причина начисления или списания"/></label>
             <button className="primary" disabled={busy} onClick={() => adjustCoins(user)}><Coins/> Изменить баланс</button>
           </div>
-          <details className="admin-user-details"><summary>Данные профиля</summary><div><p><b>О себе:</b> {user.bio || "Не заполнено"}</p><p><b>Может помочь:</b> {(user.skills_offered || []).join(", ") || "—"}</p><p><b>Хочет научиться:</b> {(user.skills_wanted || []).join(", ") || "—"}</p><p><b>Профиль:</b> {user.profile_public ? "Публичный" : "Скрытый"}</p><p><b>Регистрация:</b> {user.created_at ? new Date(user.created_at).toLocaleString() : "—"}</p></div></details>
+          <details className="admin-user-details"><summary>Редактировать профиль и данные</summary>{(() => { const edit = profileEdits[user.user_id] || user; const set = (key, value) => setProfileEdits(current => ({ ...current, [user.user_id]: { ...(current[user.user_id] || user), [key]: value } })); return <div className="admin-edit-profile"><label>Имя<input value={edit.display_name || ""} onChange={e => set("display_name", e.target.value)} maxLength="30"/></label><label>О себе<textarea rows="2" value={edit.bio || ""} onChange={e => set("bio", e.target.value)} maxLength="300"/></label><label>Может помочь (через запятую)<input value={Array.isArray(edit.skills_offered) ? edit.skills_offered.join(", ") : edit.skills_offered || ""} onChange={e => set("skills_offered", e.target.value)}/></label><label>Хочет научиться (через запятую)<input value={Array.isArray(edit.skills_wanted) ? edit.skills_wanted.join(", ") : edit.skills_wanted || ""} onChange={e => set("skills_wanted", e.target.value)}/></label><label>HTTPS-ссылка на аватар<input type="url" value={edit.avatar_url || ""} onChange={e => set("avatar_url", e.target.value)} placeholder="https://..."/></label><label className="toggle-row"><span>Публичный профиль</span><input type="checkbox" checked={Boolean(edit.profile_public)} onChange={e => set("profile_public", e.target.checked)}/></label><p><b>Регистрация:</b> {user.created_at ? new Date(user.created_at).toLocaleString() : "—"}</p><button className="secondary" disabled={busy} onClick={() => saveUserProfile(user)}><Save/> Сохранить профиль</button></div>; })()}</details>
         </article>)}
         {!filtered.length && <div className="empty">Пользователи не найдены.</div>}
       </div>
