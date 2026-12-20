@@ -57,11 +57,11 @@ export default function App(){
    }catch(error){if(alive)setAuthMessage("Ошибка подключения: "+(error.message||"Failed to fetch"))}
    finally{if(alive)setLoading(false)}
   })();
-  const {data:{subscription}}=supabase.auth.onAuthStateChange(async(_event,session)=>{
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
    if(!alive)return;
    const id=session?.user?.id||null;
    setUserId(id);
-   if(id){await refreshProfile(id);await refreshRequests()}
+   if(id){Promise.resolve().then(async()=>{if(alive){await refreshProfile(id);await refreshRequests()}})}
    else{setRequests([]);setBalance(0)}
   });
   return()=>{alive=false;subscription.unsubscribe()};
@@ -73,7 +73,7 @@ export default function App(){
    if(authMode==="signup"){
     const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{display_name:authName.trim()||"Участник SkillSwap"}}});
     if(error)throw error;
-    if(data.session){setAuthMessage("Аккаунт создан. Добро пожаловать!");}
+    if(data.session){if(authName.trim())await supabase.from("profiles").update({display_name:authName.trim()}).eq("user_id",data.user.id);setAuthMessage("Аккаунт создан. Добро пожаловать!");}
     else{setAuthMessage("Регистрация почти завершена. Проверь почту и подтверди адрес, затем войди.");setAuthMode("login")}
    }else{
     const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
@@ -102,7 +102,7 @@ export default function App(){
  useEffect(()=>{if(seconds===0)setRunning(false)},[seconds]);
  const visible=useMemo(()=>requests.filter(r=>(filter==="Все"||r.category===filter)&&[r.title,r.description,r.author].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.createdAt-a.createdAt),[requests,filter,query]);
  const addRequest=async e=>{e.preventDefault();if(!userId){setToast("Подключаем аккаунт, попробуй ещё раз.");return}const f=new FormData(e.currentTarget);const {error}=await supabase.rpc("create_help_request",{p_title:f.get("title"),p_description:f.get("description"),p_category:f.get("category")});if(error){setToast(error.message.includes("Недостаточно")?"Недостаточно Time Coins.":error.message);return}await refreshProfile(userId);await refreshRequests();setShowCreate(false);setToast("Запрос опубликован в общей ленте.")};
- const begin=async r=>{const {error}=await supabase.rpc("claim_help_request",{p_request_id:r.id});if(error){setToast(error.message);return}setSession(r);setSeconds(900);setMessages([{id:crypto.randomUUID(),text:"Привет! Давай разберёмся с твоей задачей.",mine:false}]);setRunning(true);setPage("session");await refreshRequests()};
+ const begin=async r=>{const {error}=await supabase.rpc("claim_help_request",{p_request_id:r.id});if(error){setToast(error.message);return}setSession(r);setSeconds(900);setMessages([]);setRunning(true);setPage("session");await refreshRequests()};
  const send=e=>{e.preventDefault();if(!draft.trim())return;setMessages(xs=>[...xs,{id:crypto.randomUUID(),text:draft.trim(),mine:true}]);setDraft("")};
  const finish=()=>{setRunning(false);setReview(true)};
  const complete=async()=>{const result=await supabase.rpc("complete_help_request",{p_request_id:session.id});if(result.error){setToast(result.error.message);return}const rated=await supabase.rpc("rate_help_request",{p_request_id:session.id,p_stars:stars});if(rated.error)setToast("Сессия завершена, но оценка не сохранилась: "+rated.error.message);else setToast("Сессия завершена. 1 Time Coin начислен на баланс.");await refreshProfile(userId);await refreshRequests();setReview(false);setSession(null);setPage("feed");setSeconds(900)};
