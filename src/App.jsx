@@ -93,7 +93,7 @@ export default function App(){
  useEffect(()=>{
   let alive=true;
   if(!userId||!supabase){setAdminEnabled(false);return()=>{alive=false}}
-  supabase.rpc("is_umlivo_admin").then(({data,error})=>{if(alive)setAdminEnabled(!error&&Boolean(data))});
+  supabase.rpc("is_skill_swap_admin").then(({data,error})=>{if(alive)setAdminEnabled(!error&&Boolean(data))});
   return()=>{alive=false};
  },[userId]);
  const submitPasswordRecovery=async e=>{
