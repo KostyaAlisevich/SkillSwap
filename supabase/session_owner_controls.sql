@@ -1,6 +1,9 @@
 -- SkillSwap 15: only the request creator can finish a session and rate the helper.
 -- Run this migration in Supabase SQL Editor.
 
+ALTER TABLE public.requests
+  ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+
 CREATE OR REPLACE FUNCTION public.complete_help_request(p_request_id uuid)
 RETURNS void
 LANGUAGE plpgsql
@@ -23,6 +26,7 @@ BEGIN
   WHERE id = p_request_id
     AND owner_id = auth.uid()
     AND status = 'in_progress'
+    AND helper_id IS NOT NULL
   RETURNING helper_id INTO v_helper_id;
 
   IF NOT FOUND THEN
@@ -50,16 +54,18 @@ BEGIN
     RAISE EXCEPTION 'Необходимо войти в аккаунт';
   END IF;
 
-  IF p_stars < 1 OR p_stars > 5 THEN
+  IF p_stars IS NULL OR p_stars < 1 OR p_stars > 5 THEN
     RAISE EXCEPTION 'Оценка должна быть от 1 до 5';
   END IF;
 
   UPDATE public.requests
   SET rating = round(((rating * reviews) + p_stars)::numeric / (reviews + 1), 1),
-      reviews = reviews + 1
+      reviews = reviews + 1,
+      reviewed_at = now()
   WHERE id = p_request_id
     AND owner_id = auth.uid()
-    AND status = 'completed';
+    AND status = 'completed'
+    AND reviewed_at IS NULL;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Оставить отзыв может только создатель завершённого задания';
