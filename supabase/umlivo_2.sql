@@ -4,7 +4,38 @@
 
 begin;
 
-alter table public.profiles
+
+-- Private per-user upload paths in a public image bucket (only images, max 5 MB).
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('umlivo-media','umlivo-media',true,5242880,array['image/jpeg','image/png','image/webp','image/gif'])
+on conflict(id) do update set public=true,file_size_limit=5242880,
+  allowed_mime_types=array['image/jpeg','image/png','image/webp','image/gif'];
+
+drop policy if exists "Umlivo images are publicly readable" on storage.objects;
+create policy "Umlivo images are publicly readable" on storage.objects
+for select using (bucket_id='umlivo-media');
+
+drop policy if exists "Users upload own Umlivo images" on storage.objects;
+create policy "Users upload own Umlivo images" on storage.objects
+for insert to authenticated with check (
+  bucket_id='umlivo-media' and (storage.foldername(name))[1]=auth.uid()::text
+);
+
+drop policy if exists "Users update own Umlivo images" on storage.objects;
+create policy "Users update own Umlivo images" on storage.objects
+for update to authenticated using (
+  bucket_id='umlivo-media' and (storage.foldername(name))[1]=auth.uid()::text
+) with check (
+  bucket_id='umlivo-media' and (storage.foldername(name))[1]=auth.uid()::text
+);
+
+drop policy if exists "Users delete own Umlivo images" on storage.objects;
+create policy "Users delete own Umlivo images" on storage.objects
+for delete to authenticated using (
+  bucket_id='umlivo-media' and (storage.foldername(name))[1]=auth.uid()::text
+);
+
+\nalter table public.profiles
   add column if not exists cover_url text,
   add column if not exists xp integer not null default 0 check (xp >= 0),
   add column if not exists level integer not null default 1 check (level >= 1),
