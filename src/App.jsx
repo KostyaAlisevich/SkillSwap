@@ -106,10 +106,10 @@ export default function App(){
     refreshRequests();
     const changed=payload.new;
     if(changed?.status==="completed"&&changed?.completion_reason==="inactive"){
-     const wasHelper=changed.helper_id===userId;
-     setToast(wasHelper
-      ?"⏰ Задание закрыто из-за 2 минут без сообщений. Начислено 0,5 Time Coin."
-      :"⏰ Задание автоматически закрыто: участники не отправляли сообщения 2 минуты.");
+     const earnedReward=changed.last_activity_by===userId;
+     setToast(earnedReward
+      ?"⏰ Собеседник не ответил 2 минуты. Задание закрыто, тебе начислено 0,5 Time Coin."
+      :"⏰ Задание закрыто: после последнего сообщения прошло 2 минуты. Награда 0,5 Time Coin начислена собеседнику.");
      if(session?.id===changed.id){
       setSession(null);setActiveChatId(null);setMessages([]);setReview(false);
       setPage("feed");
