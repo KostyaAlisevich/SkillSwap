@@ -274,7 +274,20 @@ create policy umlivo_live_messages_insert on public.live_session_messages for in
 drop policy if exists umlivo_ai_conversations_read on public.ai_tutor_conversations;
 create policy umlivo_ai_conversations_read on public.ai_tutor_conversations for select to authenticated using(user_id=auth.uid());
 drop policy if exists umlivo_ai_conversations_insert on public.ai_tutor_conversations;
-create policy umlivo_ai_conversations_insert on public.ai_tutor_conversations for insert to authenticated with check(user_id=auth.uid());
+create policy umlivo_ai_conversations_insert on public.ai_tutor_conversations for insert to authenticated with check(
+  user_id=auth.uid() and (
+    course_id is null or exists(
+      select 1 from public.courses c
+      where c.id=course_id and c.status='published'
+        and (
+          c.author_id=auth.uid() or exists(
+            select 1 from public.course_enrollments e
+            where e.course_id=c.id and e.learner_id=auth.uid() and e.status in ('active','completed')
+          )
+        )
+    )
+  )
+);
 drop policy if exists umlivo_ai_messages_read on public.ai_tutor_messages;
 create policy umlivo_ai_messages_read on public.ai_tutor_messages for select to authenticated using(user_id=auth.uid());
 
@@ -288,7 +301,8 @@ grant select on public.quizzes to authenticated;
 grant insert (course_id,title,description,passing_score,is_published,created_by), update (title,description,passing_score,is_published) on public.quizzes to authenticated;
 grant select, insert, update, delete on public.quiz_questions to authenticated;
 grant select (id,question_id,label,sort_order), insert (question_id,label,is_correct,sort_order), update (label,is_correct,sort_order), delete on public.quiz_options to authenticated;
-grant select, insert on public.quiz_attempts to authenticated;
+grant select on public.quiz_attempts to authenticated;
+grant insert (quiz_id, learner_id) on public.quiz_attempts to authenticated;
 grant select on public.quiz_answers, public.course_certificates to authenticated;
 grant select, insert, update on public.learning_communities to authenticated;
 grant select on public.learning_community_members to authenticated;

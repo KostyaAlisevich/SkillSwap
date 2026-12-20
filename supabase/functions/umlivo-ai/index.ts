@@ -49,26 +49,49 @@ Deno.serve(async (req) => {
 
     let courseContext = "";
     if (conversation.course_id) {
-      const { data: course } = await admin.from("courses").select("title,summary,description")
+      const { data: course, error: courseError } = await admin.from("courses")
+        .select("id,title,summary,description,author_id,status")
         .eq("id", conversation.course_id).maybeSingle();
-      if (course) courseContext = `\nКонтекст курса: ${course.title}. ${course.summary || ""} ${(course.description || "").slice(0, 5000)}`;
+      if (courseError) throw courseError;
+      if (!course || course.status !== "published") {
+        return json({ error: "Этот курс больше недоступен для контекста AI-репетитора." }, 403);
+      }
+      if (course.author_id !== authData.user.id) {
+        const { data: enrollment, error: enrollmentError } = await admin.from("course_enrollments")
+          .select("id").eq("course_id", course.id).eq("learner_id", authData.user.id)
+          .in("status", ["active", "completed"]).maybeSingle();
+        if (enrollmentError) throw enrollmentError;
+        if (!enrollment) return json({ error: "Сначала запишись на этот курс, чтобы использовать его материалы в AI-репетиторе." }, 403);
+      }
+      courseContext = `\nКонтекст курса: ${course.title}. ${course.summary || ""} ${(course.description || "").slice(0, 5000)}`;
     }
 
     const baseUrl = (Deno.env.get("AI_BASE_URL") || "https://api.openai.com/v1").replace(/\/$/, "");
     const model = Deno.env.get("AI_MODEL") || "gpt-4o-mini";
-    const aiResponse = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${aiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        temperature: 0.45,
-        max_tokens: 900,
-        messages: [
-          { role: "system", content: `Ты — учебный AI-репетитор платформы Umlivo. Объясняй понятным русским языком, по шагам, поддерживай самостоятельное обучение, задавай уточняющие вопросы при необходимости. Не выдавай себя за человека или преподавателя. Не помогай с опасными действиями, нарушением закона, обманом на экзаменах или раскрытием персональных данных. Для несовершеннолетних используй возрастно-подходящий, безопасный тон. Отвечай обычным текстом без Markdown-разметки. Если не уверен — прямо скажи об этом.${courseContext}` },
-          ...(history || []).reverse().map((item) => ({ role: item.role, content: item.content })),
-        ],
-      }),
-    });
+    const providerController = new AbortController();
+    const providerTimeout = setTimeout(() => providerController.abort(), 30_000);
+    let aiResponse: Response;
+    try {
+      aiResponse = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${aiKey}`, "Content-Type": "application/json" },
+        signal: providerController.signal,
+        body: JSON.stringify({
+          model,
+          temperature: 0.45,
+          max_tokens: 900,
+          messages: [
+            { role: "system", content: `Ты — учебный AI-репетитор платформы Umlivo. Объясняй понятным русским языком, по шагам, поддерживай самостоятельное обучение, задавай уточняющие вопросы при необходимости. Не выдавай себя за человека или преподавателя. Не помогай с опасными действиями, нарушением закона, обманом на экзаменах или раскрытием персональных данных. Для несовершеннолетних используй возрастно-подходящий, безопасный тон. Отвечай обычным текстом без Markdown-разметки. Если не уверен — прямо скажи об этом.${courseContext}` },
+            ...(history || []).reverse().map((item) => ({ role: item.role, content: item.content })),
+          ],
+        }),
+      });
+    } catch (error) {
+      if (providerController.signal.aborted) throw new Error("AI-репетитор не ответил за 30 секунд. Попробуй ещё раз.");
+      throw new Error("Не удалось связаться с AI-провайдером. Проверь подключение и настройки.");
+    } finally {
+      clearTimeout(providerTimeout);
+    }
     if (!aiResponse.ok) {
       const detail = await aiResponse.text();
       console.error("AI provider error", aiResponse.status, detail.slice(0, 500));

@@ -29,7 +29,8 @@ export async function listPublishedCourses({ search = "", category = "all", limi
     .limit(Math.min(Math.max(Number(limit) || 24, 1), 60));
 
   if (category && category !== "all") query = query.eq("category", category);
-  if (search.trim()) query = query.ilike("title", `%${search.trim()}%`);
+  const term = String(search || "").trim().replace(/[(),%]/g, " ").replace(/\s+/g, " ").trim();
+  if (term) query = query.or(`title.ilike.%${term}%,summary.ilike.%${term}%,description.ilike.%${term}%,category.ilike.%${term}%`);
 
   const { data, error } = await query;
   if (error) throw error;

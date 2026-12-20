@@ -17,8 +17,8 @@ const tabs = [
 ];
 const friendlyError = (error) => error?.message || "Не удалось выполнить действие.";
 
-export default function LearningWorkspace({ userId, teacherApproved, onToast, onOpenCourse }) {
-  const [tab, setTab] = useState("my");
+export default function LearningWorkspace({ userId, teacherApproved, onToast, onOpenCourse, activeTab, onTabChange }) {
+  const [tab, setTab] = useState(activeTab || "my");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [myCourses, setMyCourses] = useState([]);
@@ -80,6 +80,7 @@ export default function LearningWorkspace({ userId, teacherApproved, onToast, on
     } catch (e) { setError(friendlyError(e)); }
   };
   useEffect(() => { loadTab(); }, [tab, userId]);
+  useEffect(() => { if (activeTab && activeTab !== tab) setTab(activeTab); }, [activeTab]);
   useEffect(() => { if (tab === "community" && communityId) { listCommunityPosts(communityId).then(setPosts).catch(notifyError); const timer = setInterval(() => listCommunityPosts(communityId).then(setPosts).catch(() => {}), 7000); return () => clearInterval(timer); } }, [communityId, tab]);
   useEffect(() => { if (aiConversationId) listAiMessages(aiConversationId).then(setAiMessages).catch(notifyError); }, [aiConversationId]);
   useEffect(() => { if (tab === "live" && activeLiveChat) { listLiveMessages(activeLiveChat).then(setLiveMessages).catch(notifyError); const timer = setInterval(() => listLiveMessages(activeLiveChat).then(setLiveMessages).catch(() => {}), 3000); return () => clearInterval(timer); } }, [activeLiveChat, tab]);
@@ -181,9 +182,9 @@ export default function LearningWorkspace({ userId, teacherApproved, onToast, on
     finally { setAiLoading(false); }
   };
 
-  return <section className="learning-workspace">
+  return <section id="learning-workspace" className="learning-workspace">
     <div className="learning-workspace-head"><div><small>ТВОЯ УЧЕБНАЯ СРЕДА</small><h2>Центр обучения</h2><p>Обучение, проверка знаний, общение и развитие в одном месте.</p></div><span><GraduationCap size={28}/></span></div>
-    <div className="learning-tabs" role="tablist">{tabs.map(([id, label, Icon]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}><Icon size={16}/>{label}</button>)}</div>
+    <div className="learning-tabs" role="tablist">{tabs.map(([id, label, Icon]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); onTabChange?.(id); }}><Icon size={16}/>{label}</button>)}</div>
     {error && <div className="learning-error" role="alert">{error}<button onClick={() => loadTab()}>Повторить</button></div>}
 
     {tab === "my" && <div className="learning-panel-grid">

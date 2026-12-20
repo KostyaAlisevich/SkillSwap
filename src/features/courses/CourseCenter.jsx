@@ -1,10 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, BookOpen, CheckCircle2, GraduationCap, Plus, Search, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Award, BookOpen, Bot, CalendarClock, CheckCircle2, CircleHelp, GraduationCap, Plus, Search, ShoppingBag, Sparkles, Users, X } from "lucide-react";
 import { completeCourseLesson, createCourseDraft, createCourseLesson, createCourseModule, enrollInFreeCourse, getCourseById, getCourseLearningState, listPublishedCourses, submitCourseForReview } from "./courseService.js";
 import LearningWorkspace from "./LearningWorkspace.jsx";
 
 const categories = ["all", "Языки", "Технологии", "Работа и учёба", "Творчество", "Другое"];
 const categoryLabel = (value) => value === "all" ? "Все направления" : value;
+const learningLinks = [
+  ["my", "Моё обучение", GraduationCap], ["tests", "Тесты", CircleHelp],
+  ["certificates", "Сертификаты", Award], ["community", "Сообщества", Users],
+  ["live", "Live-занятия", CalendarClock], ["ai", "AI-репетитор", Bot],
+  ["market", "Маркетплейс", ShoppingBag]
+];
 
 export default function CourseCenter({ userId, teacherApproved, onToast }) {
   const [courses, setCourses] = useState([]);
@@ -19,6 +25,7 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
   const [moduleTitle, setModuleTitle] = useState("");
   const [lessonDrafts, setLessonDrafts] = useState({});
   const [showCreate, setShowCreate] = useState(false);
+  const [workspaceTab, setWorkspaceTab] = useState("my");
   const [form, setForm] = useState({ title: "", summary: "", description: "", category: "Технологии", level: "beginner", access_type: "free", price: "0" });
 
   const loadCourses = async () => {
@@ -29,7 +36,10 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
     finally { setLoading(false); }
   };
 
-  useEffect(() => { loadCourses(); }, [search, category]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => loadCourses(), 240);
+    return () => window.clearTimeout(timer);
+  }, [search, category]);
 
   const openCourse = async (course) => {
     setDetailLoading(true);
@@ -136,7 +146,7 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
 
   return <main className="container course-center">
     <div className="course-heading">
-      <div><small>UM LIVO LEARNING</small><h1>Обучение без границ</h1><p>Изучай новое в удобном темпе, проходи уроки и развивай навыки.</p></div>
+      <div><small>UMLIVO LEARNING</small><h1>Обучение без границ</h1><p>Изучай новое в удобном темпе, проходи уроки и развивай навыки.</p></div>
       <div className="course-heading-mark"><GraduationCap size={34}/></div>
     </div>
     <div className="course-feature-row">
@@ -144,7 +154,11 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
       <article><span><CheckCircle2/></span><b>Твой прогресс</b><small>Сохраняется в аккаунте</small></article>
       <article><span><Sparkles/></span><b>Новые навыки</b><small>От начального до продвинутого</small></article>
     </div>
-    <section className="course-catalog">
+    <nav className="course-quick-nav" aria-label="Быстрые переходы по обучению">
+      <button className="course-quick-link catalog-link" onClick={() => document.getElementById("course-catalog")?.scrollIntoView({ behavior: "smooth", block: "start" })}><Search size={16}/> Каталог курсов</button>
+      {learningLinks.map(([id, label, Icon]) => <button key={id} className={workspaceTab === id ? "course-quick-link active" : "course-quick-link"} onClick={() => { setWorkspaceTab(id); document.getElementById("learning-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Icon size={16}/>{label}</button>)}
+    </nav>
+    <section className="course-catalog" id="course-catalog">
       <div className="course-catalog-head"><div><h2>Каталог курсов</h2><p>Бесплатные и платные курсы. Оплата появится на следующем этапе.</p></div>
         {teacherApproved && <button className="primary" onClick={() => setShowCreate(true)}><Plus size={17}/> Создать курс</button>}
       </div>
@@ -155,7 +169,7 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
         <div className="course-card-body"><div className="course-card-meta"><span>{levelName(course.level)}</span><span>{course.access_type === "paid" ? "Платный" : "Бесплатный"}</span></div><h3>{course.title}</h3><p>{course.summary || "Практический курс для развития новых навыков."}</p><button className="course-open" onClick={() => openCourse(course)}>Подробнее <span>→</span></button></div>
       </article>)}</div> : <div className="course-empty"><span><BookOpen size={28}/></span><b>Пока нет опубликованных курсов</b><p>Как только преподаватели опубликуют программы, они появятся здесь. Старые аккаунты и история обучения остаются без изменений.</p>{teacherApproved && <button className="primary" onClick={() => setShowCreate(true)}><Plus size={16}/> Создать первый курс</button>}</div>}
     </section>
-    <LearningWorkspace userId={userId} teacherApproved={teacherApproved} onToast={onToast} onOpenCourse={openCourse}/>
+    <LearningWorkspace userId={userId} teacherApproved={teacherApproved} onToast={onToast} onOpenCourse={openCourse} activeTab={workspaceTab} onTabChange={setWorkspaceTab}/>
     {selected && <div className="course-detail-backdrop" onMouseDown={e => e.target === e.currentTarget && setSelected(null)}><section className="course-detail">
       <button className="course-back" onClick={() => setSelected(null)}><ArrowLeft size={17}/> К каталогу</button>
       {detailLoading ? <div className="course-empty">Загружаем программу…</div> : <>

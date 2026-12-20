@@ -18,8 +18,8 @@ export async function listMyCourses() {
 
 export async function listMyLearning() {
   const { data, error } = await db().from("course_enrollments")
-    .select("id,course_id,status,created_at,courses(id,title,summary,category,level,access_type)")
-    .order("created_at", { ascending: false });
+    .select("id,course_id,status,enrolled_at,courses(id,title,summary,category,level,access_type)")
+    .order("enrolled_at", { ascending: false });
   if (error) throw error;
   return data || [];
 }
@@ -36,6 +36,7 @@ export async function listCourseQuizzes(courseId) {
     .in("quiz_id", rows.map(q => q.id)).order("sort_order");
   if (questionError) throw questionError;
   const questionRows = questions || [];
+  if (!questionRows.length) return rows.map(q => ({ ...q, questions: [] }));
   const { data: options, error: optionError } = await db().from("quiz_options")
     .select("id,question_id,label,sort_order").in("question_id", questionRows.map(q => q.id)).order("sort_order");
   if (optionError) throw optionError;
@@ -88,9 +89,10 @@ export async function publishQuiz(quizId) {
   if (qError) throw qError;
   if (!questions?.length) throw new Error("Добавь хотя бы один вопрос.");
   for (const question of questions) {
-    const { count, error } = await db().from("quiz_options").select("id", { count: "exact", head: true }).eq("question_id", question.id);
+    const { data: options, error } = await db().from("quiz_options").select("id,is_correct").eq("question_id", question.id);
     if (error) throw error;
-    if ((count || 0) < 2) throw new Error("В каждом вопросе должно быть не менее двух вариантов.");
+    if ((options || []).length < 2) throw new Error("В каждом вопросе должно быть не менее двух вариантов.");
+    if ((options || []).filter(option => option.is_correct).length !== 1) throw new Error("В каждом вопросе должен быть ровно один правильный вариант.");
   }
   const { error } = await db().from("quizzes").update({ is_published: true }).eq("id", quizId);
   if (error) throw error;

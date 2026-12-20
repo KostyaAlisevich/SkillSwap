@@ -302,7 +302,7 @@ revoke all on public.courses, public.course_modules, public.course_lessons,
 grant select on public.courses, public.course_modules, public.course_lessons,
   public.course_enrollments, public.course_lesson_progress to authenticated;
 
-grant insert (title, summary, description, cover_url, category, level, language,
+grant insert (slug, title, summary, description, cover_url, category, level, language,
   author_id, access_type, price, currency)
 on public.courses to authenticated;
 grant update (title, summary, description, cover_url, category, level, language,

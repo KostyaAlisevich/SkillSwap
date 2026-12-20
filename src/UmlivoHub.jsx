@@ -183,7 +183,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     setBusy(false);
     if(error)return onToast?.(errorText(error));
     setAcademyForm({title:"",description:"",category:"Общее",resource_url:""});
-    onToast?.("Материал опубликован в Umlivo Academy.");await load();
+    onToast?.("Материал опубликован в разделе «Материалы».");await load();
   };
   const reportUser=async e=>{
     e.preventDefault();setBusy(true);
@@ -198,7 +198,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     setBlockedIds(old=>old.includes(id)?old:[...old,id]);onToast?.("Пользователь заблокирован.");
   };
   const unblockUser=async id=>{const {error}=await supabase.rpc("umlivo_block_user",{p_target:id,p_block:false});if(error)return onToast?.(errorText(error));setBlockedIds(old=>old.filter(x=>x!==id));};
-  const nav=[["teachers",GraduationCap,"Учителя"],["skills",Search,"Навыки"],["leaderboard",Award,"Рейтинг"],["calendar",CalendarDays,"Занятия"],["academy",BookOpen,"Academy"],["notifications",Bell,"Уведомления"],["safety",ShieldAlert,"Безопасность"],...(isFounder?[["applications",Award,"Заявки"]]:[])];
+  const nav=[["teachers",GraduationCap,"Учителя"],["skills",Search,"Навыки"],["leaderboard",Award,"Рейтинг"],["calendar",CalendarDays,"Занятия"],["academy",BookOpen,"Материалы"],["notifications",Bell,"Уведомления"],["safety",ShieldAlert,"Безопасность"],...(isFounder?[["applications",Award,"Заявки"]]:[])];
   const unread=notifications.filter(n=>!n.is_read).length;
 
   return <main className="container umlivo-hub">
@@ -218,7 +218,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       </form>
       <p className="lesson-chat-safety">Для безопасности не отправляйте пароли, точный адрес и другие личные данные. Если собеседник просит такую информацию или предлагает встретиться, обсудите это с родителем или опекуном.</p>
     </section> : <>
-    <div className="page-title"><small>UMLIVO 2.0</small><h1>Развитие и обучение</h1><p>Учись, делись опытом, планируй занятия и следи за событиями.</p></div>
+    <div className="page-title"><small>СООБЩЕСТВО UMLIVO</small><h1>Наставники и занятия</h1><p>Находи преподавателей, записывайся на занятия и следи за уведомлениями.</p></div>
     <div className="hub-tabs">{nav.map(([id,Icon,label])=><button key={id} className={tab===id?"active":""} onClick={()=>setTab(id)}><Icon/>{label}{id==="notifications"&&unread>0?<b className="hub-count">{unread}</b>:null}</button>)}<button className="hub-refresh" onClick={load} disabled={busy}><RefreshCw/></button></div>
 
     {tab==="teachers"&&<section className="hub-section">
@@ -257,8 +257,8 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
         {reviewedLessonIds.includes(l.id)&&<span className="lesson-status completed">Отзыв оставлен</span>}{(l.status==="requested"||l.status==="confirmed")&&<button className="secondary" disabled={busy} onClick={()=>updateLesson(l,"cancelled")}>Отменить</button>}
       </div></article>)}</div>{!lessons.length&&<div className="empty">Занятий пока нет. Выбери учителя в каталоге.</div>}</section>}
 
-    {tab==="academy"&&<section className="hub-section"><div className="hub-intro"><div><h2>Umlivo Academy</h2><p>Подборка полезных материалов для самостоятельного обучения.</p></div><BookOpen/></div><div className="academy-grid">{resources.map(r=><article className="panel academy-card" key={r.id}><span>{r.category}</span><h3>{r.title}</h3><p>{r.description}</p><a href={r.resource_url} target="_blank" rel="noreferrer">Открыть материал ↗</a></article>)}</div>{!resources.length&&<div className="empty">Материалы скоро появятся.</div>}
-      {isFounder&&<form className="panel hub-form academy-publish" onSubmit={publishResource}><h3>Добавить материал в Academy</h3><label>Название<input required value={academyForm.title} onChange={e=>setAcademyForm(v=>({...v,title:e.target.value}))}/></label><label>Описание<textarea value={academyForm.description} onChange={e=>setAcademyForm(v=>({...v,description:e.target.value}))}/></label><label>Категория<input value={academyForm.category} onChange={e=>setAcademyForm(v=>({...v,category:e.target.value}))}/></label><label>Ссылка на материал<input required type="url" value={academyForm.resource_url} onChange={e=>setAcademyForm(v=>({...v,resource_url:e.target.value}))}/></label><button className="primary" disabled={busy}>Опубликовать</button></form>}
+    {tab==="academy"&&<section className="hub-section"><div className="hub-intro"><div><h2>Учебные материалы</h2><p>Подборка полезных материалов для самостоятельного обучения.</p></div><BookOpen/></div><div className="academy-grid">{resources.map(r=><article className="panel academy-card" key={r.id}><span>{r.category}</span><h3>{r.title}</h3><p>{r.description}</p><a href={r.resource_url} target="_blank" rel="noreferrer">Открыть материал ↗</a></article>)}</div>{!resources.length&&<div className="empty">Материалы скоро появятся.</div>}
+      {isFounder&&<form className="panel hub-form academy-publish" onSubmit={publishResource}><h3>Добавить учебный материал</h3><label>Название<input required value={academyForm.title} onChange={e=>setAcademyForm(v=>({...v,title:e.target.value}))}/></label><label>Описание<textarea value={academyForm.description} onChange={e=>setAcademyForm(v=>({...v,description:e.target.value}))}/></label><label>Категория<input value={academyForm.category} onChange={e=>setAcademyForm(v=>({...v,category:e.target.value}))}/></label><label>Ссылка на материал<input required type="url" value={academyForm.resource_url} onChange={e=>setAcademyForm(v=>({...v,resource_url:e.target.value}))}/></label><button className="primary" disabled={busy}>Опубликовать</button></form>}
     </section>}
 
     {tab==="notifications"&&<section className="panel hub-section"><h2>Уведомления</h2>{notifications.map(n=><article className={"hub-notification "+(n.is_read?"read":"unread")} key={n.id}><div><b>{n.title}</b><p>{n.body}</p><small>{dateLabel(n.created_at)}</small></div>{!n.is_read&&<button className="secondary" onClick={()=>markRead(n)}>Прочитано</button>}</article>)}{!notifications.length&&<div className="empty">Уведомлений пока нет.</div>}</section>}
