@@ -20,6 +20,7 @@ BEGIN
   UPDATE public.requests
   SET status = 'completed',
       completed_at = COALESCE(completed_at, now()),
+      completion_reason = 'owner',
       session_ends_at = NULL,
       session_paused_at = NULL,
       session_remaining_seconds = 0
