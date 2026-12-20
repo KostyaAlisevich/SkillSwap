@@ -33,6 +33,7 @@ export default function App(){
  const [founderBadgeVisible,setFounderBadgeVisible]=useState(true);
  const [settingsEmail,setSettingsEmail]=useState("");
  const isFounder=settingsEmail.toLowerCase()==="alisevickonstantin@gmail.com";
+ // settingsEmail объявлен выше: это предотвращает обращение к переменной до инициализации.
  const [newPassword,setNewPassword]=useState("");
  const [loading,setLoading]=useState(true);
  const [page,setPage]=useState("feed");
