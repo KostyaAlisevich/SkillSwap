@@ -35,13 +35,24 @@ export default function AdminPanel({ onToast, isFounder = false }) {
       for(const result of [u,r,c,s,l,p])if(result.error)throw result.error;
       setUsers(u.data||[]);setRequests(r.data||[]);setStats(c.data||{});
       if(s.data)setSettings(s.data);setLogs(l.data||[]);setReports(p.data||[]);
+      if(isFounder){const pending=await supabase.from("courses").select("id,title,summary,description,category,level,created_at").eq("status","pending_review").order("created_at",{ascending:true});if(pending.error)throw pending.error;setPendingCourses(pending.data||[])}
     }catch(error){onToast?.("Ошибка панели администратора: "+error.message)}
     finally{setBusy(false)}
   };
   useEffect(()=>{load()},[]);
 
   const filteredUsers=useMemo(()=>users.filter(u=>[u.display_name,u.email,u.user_id].join(" ").toLowerCase().includes(query.toLowerCase())),[users,query]);
-  const filteredRequests=useMemo(()=>requests.filter(r=>[r.title,r.description,r.owner_name,r.helper_name,r.category].join(\" \").toLowerCase().includes(query.toLowerCase())),[requests,query]);\n  const reviewCourse=async(course,decision)=>{const label=decision===\"approve\"?\"опубликовать\":\"отклонить\";if(!window.confirm(`Ты действительно хочешь ${label} курс «${course.title}»?`))return;setBusy(true);const {error}=await supabase.rpc(\"umlivo_founder_review_course\",{p_course_id:course.id,p_decision:decision});setBusy(false);if(error)return onToast?.(\"Не удалось рассмотреть курс: \"+error.message);onToast?.(decision===\"approve\"?\"Курс опубликован.\":\"Курс отклонён и возвращён автору.\");await load();};
+  const filteredRequests=useMemo(()=>requests.filter(r=>[r.title,r.description,r.owner_name,r.helper_name,r.category].join(" ").toLowerCase().includes(query.toLowerCase())),[requests,query]);
+  const reviewCourse=async(course,decision)=>{
+    const label=decision==="approve"?"опубликовать":"отклонить";
+    if(!window.confirm(`Ты действительно хочешь ${label} курс «${course.title}»?`))return;
+    setBusy(true);
+    const {error}=await supabase.rpc("umlivo_founder_review_course",{p_course_id:course.id,p_decision:decision});
+    setBusy(false);
+    if(error)return onToast?.("Не удалось рассмотреть курс: "+error.message);
+    onToast?.(decision==="approve"?"Курс опубликован.":"Курс отклонён и возвращён автору.");
+    await load();
+  };
 
   const openUserDetails=async user=>{
     setDetailsBusy(true);setSelectedUserDetails({loading:true,user});
@@ -124,7 +135,7 @@ export default function AdminPanel({ onToast, isFounder = false }) {
 
   if(allowed===null)return <main className="container"><div className="empty">Проверяем права администратора…</div></main>;
   if(!allowed)return <main className="container"><section className="panel"><h2>Доступ запрещён</h2><p className="muted">Этот раздел доступен только администратору.</p></section></main>;
-  const nav=[["overview",LayoutDashboard,"Обзор"],["users",Users,"Пользователи"],["requests",ClipboardList,"Задания"],["reports",Ban,"Жалобы"],["logs",History,"Журнал действий"],["settings",Settings,"Настройки"]];
+  const nav=[["overview",LayoutDashboard,"Обзор"],["users",Users,"Пользователи"],["requests",ClipboardList,"Задания"],["reports",Ban,"Жалобы"],...(isFounder?[["courses",GraduationCap,"Курсы"]]:[]),["logs",History,"Журнал действий"],["settings",Settings,"Настройки"]];
   return <main className="container admin-page">
     <div className="page-title admin-title"><small>СИСТЕМНОЕ УПРАВЛЕНИЕ</small><h1><ShieldCheck/> Панель администратора</h1><p>Управление Umlivo, пользователями, заданиями и балансами.</p></div>
     <div className="admin-tabs">{nav.map(([id,Icon,label])=><button key={id} className={tab===id?"active":""} onClick={()=>{setTab(id);setQuery("")}}><Icon/>{label}</button>)}<button className="admin-refresh" onClick={load} disabled={busy}><RefreshCw/> Обновить</button></div>
