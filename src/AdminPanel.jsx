@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase.js";
-import { ShieldCheck, Users, Coins, Settings, Search, Save, RefreshCw, Plus, Minus, LayoutDashboard, ClipboardList, Star, History, Ban, CheckCircle, Trash2, RotateCcw } from "lucide-react";
+import { ShieldCheck, Users, Coins, Settings, Search, Save, RefreshCw, Plus, Minus, LayoutDashboard, ClipboardList, Star, History, Ban, CheckCircle, Trash2, RotateCcw, GraduationCap, X, Award } from "lucide-react";
 
 const money = value => Number(value || 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 const date = value => value ? new Date(value).toLocaleString("ru-RU") : "—";
@@ -12,6 +12,13 @@ export default function AdminPanel({ onToast }) {
   const [busy,setBusy]=useState(false),[tab,setTab]=useState("overview");
   const [coinAmounts,setCoinAmounts]=useState({}),[coinReasons,setCoinReasons]=useState({}),[profileEdits,setProfileEdits]=useState({});
   const [suspendReasons,setSuspendReasons]=useState({});
+  const [selectedUserDetails,setSelectedUserDetails]=useState(null);
+  const [detailsBusy,setDetailsBusy]=useState(false);
+  const [statsEdits,setStatsEdits]=useState({});
+  const [statsReasons,setStatsReasons]=useState({});
+  const [teacherAges,setTeacherAges]=useState({});
+  const [teacherSpecialties,setTeacherSpecialties]=useState({});
+  const [teacherAbouts,setTeacherAbouts]=useState({});
 
   const load=async()=>{
     setBusy(true);
@@ -35,6 +42,53 @@ export default function AdminPanel({ onToast }) {
 
   const filteredUsers=useMemo(()=>users.filter(u=>[u.display_name,u.email,u.user_id].join(" ").toLowerCase().includes(query.toLowerCase())),[users,query]);
   const filteredRequests=useMemo(()=>requests.filter(r=>[r.title,r.description,r.owner_name,r.helper_name,r.category].join(" ").toLowerCase().includes(query.toLowerCase())),[requests,query]);
+
+  const openUserDetails=async user=>{
+    setDetailsBusy(true);setSelectedUserDetails({loading:true,user});
+    const {data,error}=await supabase.rpc("admin_get_user_details",{p_user_id:user.user_id});
+    setDetailsBusy(false);
+    if(error){setSelectedUserDetails(null);return onToast?.("Не удалось загрузить статистику: "+error.message);}
+    setSelectedUserDetails({user,data});
+    const p=data.profile||{};
+    setStatsEdits(v=>({...v,[user.user_id]:{xp:String(p.xp??0),coins:String(p.coins??0),achievements:JSON.stringify(p.achievements||[],null,2)}}));
+    setTeacherSpecialties(v=>({...v,[user.user_id]:data.teacher?.specialty||"Наставник Umlivo"}));
+    setTeacherAbouts(v=>({...v,[user.user_id]:data.teacher?.about||"Учитель Umlivo, добавлен администратором."}));
+  };
+  const saveUserStats=async user=>{
+    const edit=statsEdits[user.user_id]||{};
+    let achievements;
+    try{achievements=JSON.parse(edit.achievements||"[]");}catch{return onToast?.("Достижения должны быть корректным JSON-массивом.");}
+    if(!Array.isArray(achievements))return onToast?.("Достижения должны быть JSON-массивом.");
+    const reason=(statsReasons[user.user_id]||"").trim();
+    if(!reason)return onToast?.("Укажи причину изменения статистики.");
+    setBusy(true);
+    const {error}=await supabase.rpc("admin_update_user_stats",{
+      p_user_id:user.user_id,p_xp:Number(edit.xp),p_coins:Number(edit.coins),
+      p_achievements:achievements,p_reason:reason
+    });
+    setBusy(false);
+    if(error)return onToast?.("Не удалось сохранить статистику: "+error.message);
+    onToast?.("Статистика пользователя обновлена.");
+    setStatsReasons(v=>({...v,[user.user_id]:""}));
+    await load();await openUserDetails(user);
+  };
+  const toggleTeacherRole=async()=>{
+    const item=selectedUserDetails;
+    if(!item?.data)return;
+    const user=item.user,active=Boolean(item.data.teacher?.active);
+    if(!window.confirm(active?"Снять роль учителя? История занятий и отзывы сохранятся.":"Выдать роль учителя без заявки? Подтверди, что возраст пользователя не менее 18 лет."))return;
+    setBusy(true);
+    const {error}=await supabase.rpc("admin_set_teacher_role",{
+      p_user_id:user.user_id,p_grant:!active,
+      p_age:active?null:Number(teacherAges[user.user_id]),
+      p_specialty:teacherSpecialties[user.user_id]||"Наставник Umlivo",
+      p_about:teacherAbouts[user.user_id]||"Учитель Umlivo, добавлен администратором."
+    });
+    setBusy(false);
+    if(error)return onToast?.("Не удалось изменить роль учителя: "+error.message);
+    onToast?.(active?"Роль учителя снята.":"Роль учителя выдана без заявки.");
+    await openUserDetails(user);await load();
+  };
 
   const adjustCoins=async user=>{
     const amount=Number(coinAmounts[user.user_id]),reason=(coinReasons[user.user_id]||"").trim();
@@ -86,11 +140,32 @@ export default function AdminPanel({ onToast }) {
       {filteredUsers.map(user=><article className="admin-user" key={user.user_id}><div className="admin-user-main"><div className="admin-user-avatar">{(user.display_name||user.email||"U")[0].toUpperCase()}{user.avatar_url?<img src={user.avatar_url} alt="" onError={e=>{e.currentTarget.style.display="none"}}/>:null}</div><div className="admin-user-info"><b>{user.display_name||"Без имени"} {user.is_admin&&<em className="admin-role">{(user.email||"").toLowerCase()==="alisevickonstantin@gmail.com"?"Основатель":"Администратор"}</em>}</b><span>{user.email||"Email не указан"}</span><small>{user.user_id}</small><small>Регистрация: {date(user.created_at)}</small></div><div className="admin-user-balance"><Coins/><b>{money(user.coins)}</b></div></div>
       <div className="admin-user-actions"><label>Изменить баланс<input type="number" step="0.01" value={coinAmounts[user.user_id]??""} onChange={e=>setCoinAmounts(v=>({...v,[user.user_id]:e.target.value}))} placeholder="Например, 0.5 или -1"/></label><label>Причина<input value={coinReasons[user.user_id]??""} onChange={e=>setCoinReasons(v=>({...v,[user.user_id]:e.target.value}))} maxLength="160" placeholder="Причина начисления/списания"/></label><button className="primary" disabled={busy||user.is_admin} onClick={()=>adjustCoins(user)}><Coins/> Применить</button></div>
       {!user.is_admin&&<div className="admin-user-actions admin-suspension"><label>Причина блокировки<input value={suspendReasons[user.user_id]??""} onChange={e=>setSuspendReasons(v=>({...v,[user.user_id]:e.target.value}))} placeholder="Укажи причину"/></label><button className={user.is_suspended?"secondary":"danger"} disabled={busy} onClick={()=>toggleSuspension(user)}>{user.is_suspended?<><CheckCircle/> Разблокировать</>:<><Ban/> Заблокировать</>}</button></div>}
+      <button className="secondary admin-user-detail-button" disabled={busy} onClick={()=>openUserDetails(user)}><Users/> Полная статистика и роли</button>
       <details className="admin-user-details"><summary>Редактировать профиль</summary>{(()=>{const edit=profileEdits[user.user_id]||user;const set=(key,value)=>setProfileEdits(v=>({...v,[user.user_id]:{...(v[user.user_id]||user),[key]:value}}));return <div className="admin-edit-profile"><label>Имя<input value={edit.display_name||""} onChange={e=>set("display_name",e.target.value)} maxLength="30"/></label><label>О себе<textarea rows="2" value={edit.bio||""} onChange={e=>set("bio",e.target.value)} maxLength="300"/></label><label>Может помочь<input value={Array.isArray(edit.skills_offered)?edit.skills_offered.join(", "):edit.skills_offered||""} onChange={e=>set("skills_offered",e.target.value)}/></label><label>Хочет научиться<input value={Array.isArray(edit.skills_wanted)?edit.skills_wanted.join(", "):edit.skills_wanted||""} onChange={e=>set("skills_wanted",e.target.value)}/></label><label>HTTPS-ссылка на аватар<input type="url" value={edit.avatar_url||""} onChange={e=>set("avatar_url",e.target.value)}/></label><label className="toggle-row"><span>Публичный профиль</span><input type="checkbox" checked={Boolean(edit.profile_public)} onChange={e=>set("profile_public",e.target.checked)}/></label><button className="secondary" disabled={busy} onClick={()=>saveUserProfile(user)}><Save/> Сохранить профиль</button></div>})()}</details></article>)}
       {!filteredUsers.length&&<div className="empty">Пользователи не найдены.</div>}</div></section>}
     {tab==="requests"&&<section className="panel admin-requests"><div className="admin-section-heading"><div><h2>Модерация заданий ({filteredRequests.length})</h2><p className="muted">Просмотр, завершение, повторное открытие и удаление заданий.</p></div></div><label className="search admin-search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск по заданию, категории или участнику…"/></label><div className="admin-request-list">{filteredRequests.map(r=><article className="admin-request" key={r.request_id}><div><span className="tag">{r.category}</span><b>{r.title}</b><p>{r.description}</p><small>Автор: {r.owner_name} · Исполнитель: {r.helper_name||"—"}</small><small>Статус: {r.status} · Оценка: {money(r.rating)} ({r.reviews} отзывов) · {date(r.created_at)}</small></div><div className="admin-request-actions">{r.status!=="completed"&&<button className="secondary" disabled={busy} onClick={()=>moderateRequest(r,"complete")}><CheckCircle/> Завершить</button>}{r.status!=="open"&&<button className="secondary" disabled={busy} onClick={()=>moderateRequest(r,"reopen")}><RotateCcw/> Открыть заново</button>}<button className="danger" disabled={busy} onClick={()=>moderateRequest(r,"delete")}><Trash2/> Удалить</button></div></article>)}{!filteredRequests.length&&<div className="empty">Задания не найдены.</div>}</div></section>}
     {tab==="reports"&&<section className="panel admin-logs"><h2>Жалобы пользователей ({reports.length})</h2><p className="muted">Сообщения о нарушениях и обращения на модерацию.</p>{reports.map(report=><article className="admin-log" key={report.report_id}><b>{report.reporter_name} → {report.reported_name||"объект"}</b><span>{report.reason}</span><small>Статус: {report.status} · {date(report.created_at)} · ID: {report.report_id}</small><div className="admin-request-actions"><button className="secondary" disabled={busy} onClick={()=>reviewReport(report,"reviewing")}>На проверке</button><button className="primary" disabled={busy} onClick={()=>reviewReport(report,"resolved")}>Решено</button><button className="danger" disabled={busy} onClick={()=>reviewReport(report,"rejected")}>Отклонить</button></div></article>)}{!reports.length&&<div className="empty">Жалоб пока нет.</div>}</section>}
     {tab==="logs"&&<section className="panel admin-logs"><h2>Журнал действий</h2><p className="muted">Последние 100 административных операций.</p>{logs.map(log=><article className="admin-log" key={log.id}><b>{log.action}</b><span>{log.actor_email||"Системная операция"} · {log.target_type}: {log.target_id||"—"}</span><small>{date(log.created_at)}</small>{log.details&&Object.keys(log.details).length>0&&<code>{JSON.stringify(log.details)}</code>}</article>)}{!logs.length&&<div className="empty">Записей пока нет.</div>}</section>}
     {tab==="settings"&&<section className="panel admin-settings"><h2><Settings/> Настройки приложения</h2><label>Название приложения<input value={settings.app_name||""} onChange={e=>setSettings(v=>({...v,app_name:e.target.value}))} maxLength="60"/></label><label>Описание приложения<textarea rows="3" value={settings.description||""} onChange={e=>setSettings(v=>({...v,description:e.target.value}))} maxLength="240"/></label><label className="toggle-row"><span><b>Регистрация новых пользователей</b><small>Запретит создание новых аккаунтов.</small></span><input type="checkbox" checked={Boolean(settings.registration_enabled)} onChange={e=>setSettings(v=>({...v,registration_enabled:e.target.checked}))}/></label><label className="toggle-row"><span><b>Режим технического обслуживания</b><small>Показывает предупреждение на экране входа.</small></span><input type="checkbox" checked={Boolean(settings.maintenance_mode)} onChange={e=>setSettings(v=>({...v,maintenance_mode:e.target.checked}))}/></label><button className="primary" onClick={saveSettings} disabled={busy}><Save/> Сохранить настройки</button></section>}
+    {selectedUserDetails&&<div className="admin-user-modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&setSelectedUserDetails(null)}>
+      <section className="admin-user-modal">
+        <header><div><small>УПРАВЛЕНИЕ ПОЛЬЗОВАТЕЛЕМ</small><h2>{selectedUserDetails.user?.display_name||"Пользователь"}</h2><p>{selectedUserDetails.user?.email||""}</p></div><button className="close" onClick={()=>setSelectedUserDetails(null)} aria-label="Закрыть"><X/></button></header>
+        {selectedUserDetails.loading?<div className="empty">Загружаем полную статистику…</div>:<>{(()=>{
+          const {user,data}=selectedUserDetails,p=data.profile||{},s=data.statistics||{},t=data.teacher||{},edit=statsEdits[user.user_id]||{};
+          const metricLabels=[["Создано запросов","requests_created"],["Открытые запросы","requests_open"],["Запросы в работе","requests_in_progress"],["Завершённые запросы (автор)","requests_completed_as_owner"],["Выполненные задания (помощник)","tasks_completed_as_helper"],["Задания в работе (помощник)","tasks_active_as_helper"],["Отзывы за задания","task_reviews_received"],["Средняя оценка за задания","task_rating_average"],["Занятия как учитель","lessons_as_teacher"],["Проведено занятий","lessons_completed_as_teacher"],["Занятия как ученик","lessons_as_learner"],["Отзывы учителю","teacher_reviews_received"],["Средняя оценка учителя","teacher_rating_average"],["Подписчики","followers"],["Подписки","following"]];
+          return <><div className="admin-user-summary">
+            <span><b>{p.level??1}</b><small>Уровень</small></span><span><b>{p.xp??0}</b><small>XP</small></span><span><b>{money(p.coins)}</b><small>Time Coins</small></span><span><b>{(p.achievements||[]).length}</b><small>Достижения</small></span>
+          </div>
+          <div className="admin-user-metrics"><h3>Полная статистика</h3><div>{metricLabels.map(([label,key])=><span key={key}>{label}<b>{s[key]??0}</b></span>)}</div></div>
+          <div className="admin-user-metrics"><h3>Аккаунт</h3><p>ID: <code>{p.user_id}</code></p><p>Регистрация: {date(p.created_at)}</p><p>Статус: {p.is_suspended?"Заблокирован":"Активен"} · {p.is_admin?"Администратор":"Пользователь"} · {p.profile_public?"Публичный профиль":"Закрытый профиль"}</p></div>
+          <div className="admin-user-edit-stats"><h3>Изменить статистику</h3><div className="admin-user-edit-grid">
+            <label>XP<input type="number" min="0" max="100000000" value={edit.xp??""} onChange={e=>setStatsEdits(v=>({...v,[user.user_id]:{...edit,xp:e.target.value}}))}/></label>
+            <label>Time Coins<input type="number" min="0" step="0.01" value={edit.coins??""} onChange={e=>setStatsEdits(v=>({...v,[user.user_id]:{...edit,coins:e.target.value}}))}/></label>
+          </div><label>Достижения (JSON-массив ID)<textarea rows="4" value={edit.achievements??"[]"} onChange={e=>setStatsEdits(v=>({...v,[user.user_id]:{...edit,achievements:e.target.value}}))}/></label><label>Причина изменения<input value={statsReasons[user.user_id]||""} onChange={e=>setStatsReasons(v=>({...v,[user.user_id]:e.target.value}))} maxLength="200" placeholder="Например: исправление ошибки начисления"/></label><button className="primary" disabled={busy} onClick={()=>saveUserStats(user)}><Save/> Сохранить статистику</button><small>Уровень пересчитывается автоматически на основе XP. Счётчики заданий, занятий и отзывов показываются по реальным записям базы.</small></div>
+          <div className="admin-user-edit-stats"><h3><GraduationCap/> Роль учителя</h3><p>{t.active?"У пользователя есть роль учителя.":"Роль учителя не выдана."} {t.application_id?"Роль получена по заявке.":t.active?"Роль выдана вручную.":"Можно выдать без заявки."}</p>{!t.active&&<label>Возраст пользователя (подтверждение 18+)<input type="number" min="18" max="100" value={teacherAges[user.user_id]||""} onChange={e=>setTeacherAges(v=>({...v,[user.user_id]:e.target.value}))} placeholder="18 или старше"/></label>}<label>Специализация<input value={teacherSpecialties[user.user_id]||""} onChange={e=>setTeacherSpecialties(v=>({...v,[user.user_id]:e.target.value}))} maxLength="100"/></label><label>Описание учителя<textarea rows="3" value={teacherAbouts[user.user_id]||""} onChange={e=>setTeacherAbouts(v=>({...v,[user.user_id]:e.target.value}))} maxLength="1200"/></label><button className={t.active?"danger":"secondary"} disabled={busy} onClick={toggleTeacherRole}>{t.active?<><Minus/> Забрать роль учителя</>:<><Award/> Выдать роль учителя без заявки</>}</button></div>
+          </>;
+        })()}</>}
+      </section>
+    </div>}
   </main>;
 }
