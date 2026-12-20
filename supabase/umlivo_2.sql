@@ -35,7 +35,8 @@ for delete to authenticated using (
   bucket_id='umlivo-media' and (storage.foldername(name))[1]=auth.uid()::text
 );
 
-\nalter table public.profiles
+
+alter table public.profiles
   add column if not exists cover_url text,
   add column if not exists xp integer not null default 0 check (xp >= 0),
   add column if not exists level integer not null default 1 check (level >= 1),
@@ -183,13 +184,6 @@ begin
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
-
-create or replace function public.umlivo_is_founder()
-returns boolean language sql stable security definer set search_path = ''
-as $fn$
-  select exists(select 1 from auth.users u
-    where u.id=auth.uid() and lower(coalesce(u.email,''))='alisevickonstantin@gmail.com');
-$fn$;
 
 drop policy if exists "request_reviews_read" on public.request_reviews;
 create policy "request_reviews_read" on public.request_reviews for select to authenticated using (true);
