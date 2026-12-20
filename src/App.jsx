@@ -52,6 +52,7 @@ export default function App(){
  const refreshProfile=async id=>{
   const {data,error}=await supabase.from("profiles").select("*").eq("user_id",id).single();
   if(error){setToast("Не удалось загрузить профиль: "+error.message);return}
+  if(data.is_suspended){setAuthMessage("Доступ к аккаунту временно ограничен администратором SkillSwap. Обратись в поддержку.");await supabase.auth.signOut();setUserId(null);setProfileReady(false);return}
   setBalance(data.coins);setName(data.display_name);setOffers(data.skills_offered||[]);setWants(data.skills_wanted||[]);setBio(data.bio||"");setAvatarUrl(data.avatar_url||"");setProfilePublic(data.profile_public!==false);setProfileReady(true);
  };
  const refreshRequests=async()=>{
