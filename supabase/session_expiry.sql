@@ -1,4 +1,4 @@
--- SkillSwap 15: automatically close sessions when the shared 15-minute timer expires.
+-- Umlivo: automatically close sessions when the shared 15-minute timer expires.
 -- Run after session_timer.sql and realtime_inactivity.sql.
 
 CREATE OR REPLACE FUNCTION public.check_help_session_expiry(p_request_id uuid)
@@ -92,13 +92,13 @@ DECLARE
   j record;
 BEGIN
   FOR j IN
-    SELECT jobid FROM cron.job WHERE jobname = 'skillswap-expiry-check'
+    SELECT jobid FROM cron.job WHERE jobname = 'umlivo-expiry-check'
   LOOP
     PERFORM cron.unschedule(j.jobid);
   END LOOP;
 
   PERFORM cron.schedule(
-    'skillswap-expiry-check',
+    'umlivo-expiry-check',
     '* * * * *',
     'SELECT public.close_expired_help_sessions();'
   );
