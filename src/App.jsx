@@ -105,6 +105,7 @@ export default function App(){
   if(!requestId)return;
   const {data,error}=await supabase.from("requests").select("*").eq("id",requestId).maybeSingle();
   if(error||!data||data.status!=="completed")return;
+  if(data.owner_id!==userId&&data.helper_id!==userId)return;
   if(notifiedClosedSessions.current.has(requestId))return;
   notifiedClosedSessions.current.add(requestId);
   if(data.completion_reason==="inactive"){
