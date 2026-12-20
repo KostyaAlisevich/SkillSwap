@@ -309,3 +309,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .admin-user-edit-stats>small{display:block;margin-top:9px;color:var(--muted);font-size:9px;line-height:1.5}
 .admin-user-edit-stats button{margin-top:7px}
 @media(max-width:600px){.admin-user-modal-backdrop{padding:7px;align-items:end}.admin-user-modal{max-height:94dvh;border-radius:18px 18px 10px 10px;padding:14px}.admin-user-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-user-metrics>div{grid-template-columns:1fr}.admin-user-edit-grid{grid-template-columns:1fr}.admin-user-modal>header h2{font-size:17px}}
+
+
+/* Founder-only course moderation */
+.admin-courses { display:grid; gap:14px; }
+.admin-course-review-card { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px; align-items:center; padding:17px; border:1px solid var(--umlivo-border,#e8e2f3); border-radius:15px; background:#fff; }
+.admin-course-review-card h3 { margin:7px 0 6px; color:#352c52; font-size:15px; }
+.admin-course-review-card p { margin:0 0 7px; color:#817b96; font-size:11px; line-height:1.6; }
+.admin-course-review-card small { color:#89839c; font-size:10px; }
+.admin-course-review-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.admin-course-review-actions button { display:flex; align-items:center; gap:6px; padding:10px 12px; font-size:10px; }
+@media(max-width:680px) { .admin-course-review-card { grid-template-columns:1fr; } .admin-course-review-actions { display:grid; grid-template-columns:1fr; } .admin-course-review-actions button { justify-content:center; } }
