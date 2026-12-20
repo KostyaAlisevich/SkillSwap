@@ -122,3 +122,6 @@
 /* Profile photos in administrator user cards */
 .admin-user-avatar{position:relative;overflow:hidden;flex:0 0 39px}
 .admin-user-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+
+.active-person{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.active-person .avatar{width:25px;height:25px;min-width:25px;font-size:10px;position:relative;overflow:hidden}
