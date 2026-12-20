@@ -22,12 +22,7 @@ begin
            'teacher_invitation',
            'Ты можешь стать учителем Umlivo!',
            'У тебя уже 10 или больше отзывов за выполненные задания со средней оценкой 5.0. Если тебе есть 18 лет, можешь подать заявку. Её рассмотрит основатель.'
-    where not exists (
-      select 1
-      from public.notifications n
-      where n.user_id = new.recipient_id
-        and n.type = 'teacher_invitation'
-    );
+    on conflict (user_id, type) where type = 'teacher_invitation' do nothing;
   end if;
 
   return new;
@@ -49,8 +44,4 @@ select r.recipient_id,
 from public.request_reviews r
 group by r.recipient_id
 having count(*) >= 10 and avg(r.rating) = 5
-   and not exists (
-     select 1 from public.notifications n
-     where n.user_id = r.recipient_id
-       and n.type = 'teacher_invitation'
-   );
+on conflict (user_id, type) where type = 'teacher_invitation' do nothing;
