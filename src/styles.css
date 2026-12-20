@@ -110,3 +110,11 @@
 .admin-log>span,.admin-log>small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
 .admin-log code{font-size:9px;white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f8fc;padding:7px;border-radius:7px;color:#526a82}
 @media(max-width:650px){.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.admin-tabs button{justify-content:center;padding:10px 6px}.admin-tabs .admin-refresh{margin-left:0}.admin-metrics{grid-template-columns:1fr}.admin-request{flex-direction:column}.admin-request-actions{flex-direction:row;flex-wrap:wrap}.admin-user-actions{grid-template-columns:1fr!important}.admin-user-actions button{width:100%}}
+
+
+/* Umlivo brand identity */
+.brand-icon.umlivo-brand-icon,.auth-logo.umlivo-auth-logo{background:linear-gradient(135deg,#7959ef 0%,#4c8df6 100%);color:#fff;display:grid;place-items:center}
+.brand-icon.umlivo-brand-icon{border-radius:12px}
+.brand-icon.umlivo-brand-icon>span,.auth-logo.umlivo-auth-logo>span{font-family:Inter,system-ui,sans-serif;font-weight:900;line-height:1;letter-spacing:-.12em;color:#fff}
+.brand-icon.umlivo-brand-icon>span{font-size:23px;transform:translateX(-1px)}
+.auth-logo.umlivo-auth-logo>span{font-size:38px;transform:translateX(-2px)}
