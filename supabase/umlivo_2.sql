@@ -153,11 +153,18 @@ begin
   end loop;
 end $$;
 
+create or replace function public.umlivo_is_founder()
+returns boolean language sql stable security definer set search_path = ''
+as $
+  select exists(select 1 from auth.users u
+    where u.id=auth.uid() and lower(coalesce(u.email,''))='alisevickonstantin@gmail.com');
+$;
+
 drop policy if exists "request_reviews_read" on public.request_reviews;
 create policy "request_reviews_read" on public.request_reviews for select to authenticated using (true);
 drop policy if exists "teacher_applications_read" on public.teacher_applications;
 create policy "teacher_applications_read" on public.teacher_applications for select to authenticated
-using (user_id = auth.uid() or exists(select 1 from auth.users u where u.id=auth.uid() and lower(u.email)='alisevickonstantin@gmail.com'));
+using (user_id = auth.uid() or public.umlivo_is_founder());
 drop policy if exists "teachers_read" on public.teachers;
 create policy "teachers_read" on public.teachers for select to authenticated using (is_listed or user_id=auth.uid());
 drop policy if exists "teacher_lessons_read" on public.teacher_lessons;
@@ -367,7 +374,39 @@ begin
 end; $$;
 
 
--- Notifications for new messages and learning achievements.
+
+create or replace function public.umlivo_notify_request_review()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  insert into public.notifications(user_id,actor_id,type,title,body,entity_id)
+  values(NEW.recipient_id,NEW.reviewer_id,'request_review','Новый отзыв',
+    'Тебе оставили оценку: '||NEW.rating||' из 5.',NEW.request_id);
+  return NEW;
+end; $;
+drop trigger if exists umlivo_request_review_notification on public.request_reviews;
+create trigger umlivo_request_review_notification after insert on public.request_reviews
+for each row execute function public.umlivo_notify_request_review();
+
+create or replace function public.umlivo_notify_request_completed()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if OLD.status is distinct from NEW.status and NEW.status='completed' then
+    insert into public.notifications(user_id,type,title,body,entity_id)
+    values(NEW.owner_id,'task_completed','Задание завершено',NEW.title,NEW.id);
+    if NEW.helper_id is not null then
+      insert into public.notifications(user_id,type,title,body,entity_id)
+      values(NEW.helper_id,'task_completed','Задание завершено',NEW.title,NEW.id);
+    end if;
+  end if;
+  return NEW;
+end; $;
+drop trigger if exists umlivo_request_completed_notification on public.requests;
+create trigger umlivo_request_completed_notification after update of status on public.requests
+for each row execute function public.umlivo_notify_request_completed();
+
+\n-- Notifications for new messages and learning achievements.
 create or replace function public.umlivo_notify_request_message()
 returns trigger language plpgsql security definer set search_path = ''
 as $
@@ -435,7 +474,7 @@ begin
     update public.teacher_lessons
     set reminder_24h_sent=true
     where status in ('requested','confirmed') and reminder_24h_sent=false
-      and starts_at>now()+interval '23 hours 45 minutes'
+      and starts_at>now()
       and starts_at<=now()+interval '24 hours'
     returning id,teacher_id,learner_id,title,starts_at
   loop
@@ -447,7 +486,7 @@ begin
     update public.teacher_lessons
     set reminder_1h_sent=true
     where status in ('requested','confirmed') and reminder_1h_sent=false
-      and starts_at>now()+interval '45 minutes'
+      and starts_at>now()
       and starts_at<=now()+interval '1 hour'
     returning id,teacher_id,learner_id,title,starts_at
   loop
