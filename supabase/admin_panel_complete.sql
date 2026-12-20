@@ -1,4 +1,4 @@
--- SkillSwap 15: expanded admin panel
+-- Umlivo: expanded admin panel
 -- Run this migration in Supabase SQL Editor after admin_panel.sql and realtime_inactivity.sql.
 
 ALTER TABLE public.profiles
@@ -21,7 +21,7 @@ CREATE OR REPLACE FUNCTION public.admin_write_log(
   p_action text, p_target_type text, p_target_id text, p_details jsonb DEFAULT '{}'::jsonb
 ) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  IF NOT public.is_skill_swap_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
+  IF NOT public.is_umlivo_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
   INSERT INTO public.admin_activity_log(actor_id, action, target_type, target_id, details)
   VALUES (auth.uid(), left(p_action,100), left(p_target_type,60), left(p_target_id,120), coalesce(p_details,'{}'::jsonb));
 END; $$;
@@ -35,8 +35,8 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  IF NOT public.is_skill_swap_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
-  RETURN QUERY SELECT p.user_id, coalesce(u.email,''), coalesce(p.display_name,'Участник SkillSwap'),
+  IF NOT public.is_umlivo_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
+  RETURN QUERY SELECT p.user_id, coalesce(u.email,''), coalesce(p.display_name,'Участник Umlivo'),
     coalesce(p.coins,0::numeric), u.created_at, coalesce(p.bio,''), coalesce(p.skills_offered,ARRAY[]::text[]),
     coalesce(p.skills_wanted,ARRAY[]::text[]), coalesce(p.avatar_url,''), coalesce(p.profile_public,true),
     coalesce(p.is_suspended,false), coalesce(p.is_admin,false)
@@ -50,7 +50,7 @@ CREATE FUNCTION public.admin_adjust_coins(p_user_id uuid, p_amount numeric, p_re
 RETURNS numeric LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE v_balance numeric;
 BEGIN
-  IF NOT public.is_skill_swap_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
+  IF NOT public.is_umlivo_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
   IF p_user_id IS NULL OR p_amount IS NULL OR p_amount=0 OR abs(p_amount)>100000 THEN
     RAISE EXCEPTION 'Укажи корректное ненулевое количество коинов';
   END IF;
@@ -71,7 +71,7 @@ ALTER TABLE public.admin_coin_transactions
 CREATE OR REPLACE FUNCTION public.admin_set_user_suspension(p_user_id uuid,p_suspended boolean,p_reason text DEFAULT '')
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  IF NOT public.is_skill_swap_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
+  IF NOT public.is_umlivo_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
   IF p_user_id IS NULL OR p_user_id=auth.uid() THEN RAISE EXCEPTION 'Нельзя изменить собственный статус'; END IF;
   UPDATE public.profiles SET is_suspended=coalesce(p_suspended,false) WHERE user_id=p_user_id AND is_admin=false;
   IF NOT FOUND THEN RAISE EXCEPTION 'Пользователь не найден или это администратор'; END IF;
@@ -87,7 +87,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  IF NOT public.is_skill_swap_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
+  IF NOT public.is_umlivo_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
   RETURN QUERY SELECT r.id,r.title,r.description,r.category,r.status,r.owner_id,
     coalesce(o.display_name,'Удалённый пользователь'),r.helper_id,
     coalesce(h.display_name,''),coalesce(r.rating,0),coalesce(r.reviews,0),r.created_at,
@@ -100,7 +100,7 @@ CREATE OR REPLACE FUNCTION public.admin_moderate_request(p_request_id uuid,p_act
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE v_old_status text;
 BEGIN
-  IF NOT public.is_skill_swap_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
+  IF NOT public.is_umlivo_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
   IF p_action NOT IN ('delete','complete','reopen') THEN RAISE EXCEPTION 'Неизвестное действие'; END IF;
   SELECT status INTO v_old_status FROM public.requests WHERE id=p_request_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Задание не найдено'; END IF;
@@ -119,7 +119,7 @@ CREATE OR REPLACE FUNCTION public.admin_get_stats()
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE result jsonb;
 BEGIN
-  IF NOT public.is_skill_swap_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
+  IF NOT public.is_umlivo_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
   SELECT jsonb_build_object(
     'users',(SELECT count(*) FROM public.profiles),
     'suspended',(SELECT count(*) FROM public.profiles WHERE is_suspended),
@@ -139,7 +139,7 @@ CREATE OR REPLACE FUNCTION public.admin_list_logs(p_limit integer DEFAULT 100)
 RETURNS TABLE(id bigint,actor_email text,action text,target_type text,target_id text,details jsonb,created_at timestamptz)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  IF NOT public.is_skill_swap_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
+  IF NOT public.is_umlivo_admin() THEN RAISE EXCEPTION 'Недостаточно прав администратора'; END IF;
   RETURN QUERY SELECT l.id,coalesce(u.email,''),l.action,l.target_type,l.target_id,l.details,l.created_at
   FROM public.admin_activity_log l LEFT JOIN auth.users u ON u.id=l.actor_id
   ORDER BY l.created_at DESC LIMIT greatest(1,least(coalesce(p_limit,100),250));
@@ -163,7 +163,7 @@ GRANT EXECUTE ON FUNCTION public.admin_list_users(),public.admin_adjust_coins(uu
 CREATE OR REPLACE FUNCTION public.admin_audit_row_change()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $
 BEGIN
-  IF public.is_skill_swap_admin() THEN
+  IF public.is_umlivo_admin() THEN
     IF TG_TABLE_NAME='app_settings' THEN
       PERFORM public.admin_write_log('Изменение настроек приложения','settings','global',
         jsonb_build_object('app_name',NEW.app_name,'registration_enabled',NEW.registration_enabled,
