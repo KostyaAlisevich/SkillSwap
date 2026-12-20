@@ -10,6 +10,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const [teachers,setTeachers]=useState([]);
   const [people,setPeople]=useState([]);
   const [followedIds,setFollowedIds]=useState([]);
+  const [blockedIds,setBlockedIds]=useState([]);
   const [applications,setApplications]=useState([]);
   const [myApplication,setMyApplication]=useState(null);
   const [myReviews,setMyReviews]=useState([]);
@@ -40,11 +41,12 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       supabase.from("notifications").select("*").eq("user_id",userId).order("created_at",{ascending:false}).limit(40),
       supabase.from("academy_resources").select("*").eq("is_published",true).order("created_at",{ascending:false}),
       supabase.from("profiles").select("user_id,display_name,skills_offered,avatar_url,level,xp").eq("profile_public",true).limit(100),
-      supabase.from("user_follows").select("followed_id").eq("follower_id",userId)
+      supabase.from("user_follows").select("followed_id").eq("follower_id",userId),
+      supabase.from("user_blocks").select("blocked_id").eq("blocker_id",userId)
     ];
     if(isFounder)jobs.push(supabase.from("teacher_applications").select("*").eq("status","pending").order("created_at",{ascending:true}));
     const results=await Promise.all(jobs);
-    const [directory,ownApp,reviews,lessonRows,learnerReviews,notes,academy,profiles,follows,founderApps]=results;
+    const [directory,ownApp,reviews,lessonRows,learnerReviews,notes,academy,profiles,follows,blocks,founderApps]=results;
     const failed=results.find(x=>x.error);
     if(failed)onToast?.("Не удалось загрузить раздел: "+errorText(failed.error));
     setTeachers(directory.data||[]);
@@ -56,6 +58,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     setResources(academy.data||[]);
     setPeople(profiles.data||[]);
     setFollowedIds((follows.data||[]).map(x=>x.followed_id));
+    setBlockedIds((blocks.data||[]).map(x=>x.blocked_id));
     if(isFounder)setApplications(founderApps?.data||[]);
     setBusy(false);
   };
@@ -70,8 +73,8 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     return()=>{supabase.removeChannel(channel)};
   },[userId,isFounder]);
 
-  const filteredTeachers=useMemo(()=>teachers.filter(t=>[t.display_name,t.specialty,t.about].join(" ").toLowerCase().includes(query.toLowerCase())),[teachers,query]);
-  const filteredPeople=useMemo(()=>people.filter(p=>(p.skills_offered||[]).join(" ").toLowerCase().includes(query.toLowerCase())||p.display_name.toLowerCase().includes(query.toLowerCase())),[people,query]);
+  const filteredTeachers=useMemo(()=>teachers.filter(t=>t.user_id!==userId&&!blockedIds.includes(t.user_id)&&[t.display_name,t.specialty,t.about].join(" ").toLowerCase().includes(query.toLowerCase())),[teachers,query,blockedIds,userId]);
+  const filteredPeople=useMemo(()=>people.filter(p=>p.user_id!==userId&&!blockedIds.includes(p.user_id)&&((p.skills_offered||[]).join(" ").toLowerCase().includes(query.toLowerCase())||p.display_name.toLowerCase().includes(query.toLowerCase()))),[people,query,blockedIds,userId]);
   const toggleFollow=async id=>{const next=!followedIds.includes(id);const {error}=await supabase.rpc("umlivo_follow_user",{p_target:id,p_follow:next});if(error)return onToast?.(errorText(error));setFollowedIds(old=>next?[...old,id]:old.filter(x=>x!==id));};
   const reviewAverage=useMemo(()=>myReviews.length?myReviews.reduce((n,r)=>n+Number(r.rating),0)/myReviews.length:0,[myReviews]);
   const canApply=myReviews.length>=10&&reviewAverage===5&&myApplication?.status!=="pending"&&myApplication?.status!=="approved";
@@ -154,8 +157,10 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   };
   const blockUser=async id=>{
     const {error}=await supabase.rpc("umlivo_block_user",{p_target:id,p_block:true});
-    onToast?.(error?errorText(error):"Пользователь заблокирован.");
+    if(error)return onToast?.(errorText(error));
+    setBlockedIds(old=>old.includes(id)?old:[...old,id]);onToast?.("Пользователь заблокирован.");
   };
+  const unblockUser=async id=>{const {error}=await supabase.rpc("umlivo_block_user",{p_target:id,p_block:false});if(error)return onToast?.(errorText(error));setBlockedIds(old=>old.filter(x=>x!==id));};
   const nav=[["teachers",GraduationCap,"Учителя"],["skills",Search,"Навыки"],["leaderboard",Award,"Рейтинг"],["calendar",CalendarDays,"Занятия"],["academy",BookOpen,"Academy"],["notifications",Bell,"Уведомления"],["safety",ShieldAlert,"Безопасность"],...(isFounder?[["applications",Award,"Заявки"]]:[])];
   const unread=notifications.filter(n=>!n.is_read).length;
 
@@ -205,7 +210,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
 
     {tab==="notifications"&&<section className="panel hub-section"><h2>Уведомления</h2>{notifications.map(n=><article className={"hub-notification "+(n.is_read?"read":"unread")} key={n.id}><div><b>{n.title}</b><p>{n.body}</p><small>{dateLabel(n.created_at)}</small></div>{!n.is_read&&<button className="secondary" onClick={()=>markRead(n)}>Прочитано</button>}</article>)}{!notifications.length&&<div className="empty">Уведомлений пока нет.</div>}</section>}
 
-    {tab==="safety"&&<section className="hub-section"><div className="panel safety-panel"><ShieldAlert/><h2>Безопасность сообщества</h2><p>Если кто-то нарушает правила, сообщи об этом. Жалобы рассматриваются администрацией.</p><form className="hub-form" onSubmit={reportUser}><label>ID пользователя, на которого жалуешься<input required value={reportForm.reported_user_id} onChange={e=>setReportForm(v=>({...v,reported_user_id:e.target.value}))} placeholder="UUID профиля"/></label><label>Что произошло?<textarea required minLength="5" maxLength="1000" value={reportForm.reason} onChange={e=>setReportForm(v=>({...v,reason:e.target.value}))}/></label><button className="primary" disabled={busy}>Отправить жалобу</button></form></div></section>}
+    {tab==="safety"&&<section className="hub-section"><div className="panel safety-panel"><ShieldAlert/><h2>Безопасность сообщества</h2><p>Если кто-то нарушает правила, сообщи об этом. Жалобы рассматриваются администрацией.</p><h3>Заблокированные пользователи</h3>{blockedIds.map(id=><div className="blocked-user" key={id}><code>{id}</code><button className="secondary" onClick={()=>unblockUser(id)}>Разблокировать</button></div>)}{!blockedIds.length&&<small className="muted">Список пуст.</small>}<form className="hub-form" onSubmit={reportUser}><label>ID пользователя, на которого жалуешься<input required value={reportForm.reported_user_id} onChange={e=>setReportForm(v=>({...v,reported_user_id:e.target.value}))} placeholder="UUID профиля"/></label><label>Что произошло?<textarea required minLength="5" maxLength="1000" value={reportForm.reason} onChange={e=>setReportForm(v=>({...v,reason:e.target.value}))}/></label><button className="primary" disabled={busy}>Отправить жалобу</button></form></div></section>}
 
     {selectedTeacher&&<div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&setSelectedTeacher(null)}><section className="modal"><header className="modal-head"><div><small>UMLIVO TEACHER</small><h2>Запись к {selectedTeacher.display_name}</h2><p>{selectedTeacher.specialty}</p></div><button className="close" onClick={()=>setSelectedTeacher(null)}><X/></button></header><form onSubmit={scheduleLesson}><label>Тема занятия<input required minLength="3" maxLength="100" value={lessonForm.title} onChange={e=>setLessonForm(v=>({...v,title:e.target.value}))}/></label><label>Что хочешь изучить?<textarea maxLength="1000" value={lessonForm.details} onChange={e=>setLessonForm(v=>({...v,details:e.target.value}))}/></label><label>Дата и время<input required type="datetime-local" min={new Date(Date.now()+60000).toISOString().slice(0,16)} value={lessonForm.starts_at} onChange={e=>setLessonForm(v=>({...v,starts_at:e.target.value}))}/></label><label>Длительность<select value={lessonForm.duration_minutes} onChange={e=>setLessonForm(v=>({...v,duration_minutes:e.target.value}))}><option value="15">15 минут</option><option value="30">30 минут</option><option value="45">45 минут</option><option value="60">1 час</option><option value="90">1,5 часа</option></select></label><button className="primary" disabled={busy}>Отправить запрос</button></form></section></div>}
     {reviewing&&<div className="overlay"><section className="modal"><header className="modal-head"><div><small>ОТЗЫВ ОБ УЧИТЕЛЕ</small><h2>{reviewing.title}</h2></div><button className="close" onClick={()=>setReviewing(null)}><X/></button></header><form onSubmit={submitReview}><div className="star-picker">{[1,2,3,4,5].map(n=><button type="button" key={n} className={n<=reviewRating?"on":""} onClick={()=>setReviewRating(n)}>★</button>)}</div><label>Комментарий<textarea maxLength="600" value={reviewComment} onChange={e=>setReviewComment(e.target.value)}/></label><button className="primary" disabled={busy}>Отправить отзыв</button></form></section></div>}
