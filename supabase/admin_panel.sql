@@ -218,3 +218,55 @@ as $$
 $$;
 revoke all on function public.get_public_app_settings() from public;
 grant execute on function public.get_public_app_settings() to anon, authenticated;
+
+
+-- Edit a member profile without exposing table-wide UPDATE permissions.
+create or replace function public.admin_update_user_profile(
+  p_user_id uuid,
+  p_display_name text,
+  p_bio text,
+  p_skills_offered text[],
+  p_skills_wanted text[],
+  p_avatar_url text,
+  p_profile_public boolean
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_skill_swap_admin() then
+    raise exception 'Недостаточно прав администратора';
+  end if;
+  if p_user_id is null then
+    raise exception 'Пользователь не выбран';
+  end if;
+  if nullif(trim(coalesce(p_display_name, '')), '') is null then
+    raise exception 'Имя не может быть пустым';
+  end if;
+  if char_length(trim(p_display_name)) > 30 or char_length(coalesce(p_bio, '')) > 300 then
+    raise exception 'Слишком длинное имя или описание профиля';
+  end if;
+  if nullif(trim(coalesce(p_avatar_url, '')), '') is not null
+     and trim(p_avatar_url) !~* '^https://'
+  then
+    raise exception 'Ссылка на аватар должна начинаться с https://';
+  end if;
+
+  update public.profiles
+  set display_name = trim(p_display_name),
+      bio = coalesce(p_bio, ''),
+      skills_offered = coalesce(p_skills_offered, '{}'),
+      skills_wanted = coalesce(p_skills_wanted, '{}'),
+      avatar_url = nullif(trim(coalesce(p_avatar_url, '')), ''),
+      profile_public = coalesce(p_profile_public, true)
+  where user_id = p_user_id;
+
+  if not found then
+    raise exception 'Пользователь не найден';
+  end if;
+end;
+$$;
+revoke all on function public.admin_update_user_profile(uuid, text, text, text[], text[], text, boolean) from public, anon;
+grant execute on function public.admin_update_user_profile(uuid, text, text, text[], text[], text, boolean) to authenticated;
