@@ -113,8 +113,8 @@ begin
     raise exception 'Достижения должны быть JSON-массивом';
   end if;
   if exists (
-    select 1 from jsonb_array_elements(p_achievements) a
-    where jsonb_typeof(a) <> 'string'
+    select 1 from jsonb_array_elements(p_achievements) as x(value)
+    where jsonb_typeof(x.value) <> 'string'
   ) then raise exception 'Каждое достижение должно быть строковым ID'; end if;
   if nullif(trim(coalesce(p_reason,'')),'') is null then
     raise exception 'Укажи причину изменения статистики';
@@ -152,14 +152,12 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  v_name text;
 begin
   if not public.is_skill_swap_admin() then
     raise exception 'Недостаточно прав администратора';
   end if;
-  if p_user_id is null or p_user_id=auth.uid() then
-    raise exception 'Нельзя изменить собственную роль этим действием';
+  if p_user_id is null then
+    raise exception 'Пользователь не выбран';
   end if;
   if not exists(select 1 from public.profiles where user_id=p_user_id) then
     raise exception 'Пользователь не найден';
