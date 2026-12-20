@@ -7,7 +7,7 @@ const validUrl = rawUrl && /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(rawUr
 
 if (!validUrl || !publishableKey) {
   console.error(
-    "SkillSwap: Supabase environment variables are missing or invalid. " +
+    "Umlivo: Supabase environment variables are missing or invalid. " +
     "Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in Vercel."
   );
 }
