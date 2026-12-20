@@ -144,12 +144,12 @@ for update to authenticated
 using (
   author_id = (select auth.uid())
   and exists (select 1 from public.teachers t where t.user_id = (select auth.uid()))
-  and status in ('draft','rejected','pending_review')
+  and status in ('draft','rejected')
 )
 with check (
   author_id = (select auth.uid())
   and exists (select 1 from public.teachers t where t.user_id = (select auth.uid()))
-  and status in ('draft','rejected','pending_review')
+  and status in ('draft','rejected')
 );
 
 -- Module metadata can be read for published courses; only the approved course author can edit.
@@ -170,7 +170,7 @@ with check (
   exists (
     select 1 from public.courses c
     join public.teachers t on t.user_id = c.author_id
-    where c.id = course_id and c.author_id = (select auth.uid())
+    where c.id = course_id and c.author_id = (select auth.uid()) and c.status in ('draft','rejected')
   )
 );
 drop policy if exists umlivo_course_modules_update_teacher on public.course_modules;
@@ -180,14 +180,14 @@ using (
   exists (
     select 1 from public.courses c
     join public.teachers t on t.user_id = c.author_id
-    where c.id = course_id and c.author_id = (select auth.uid())
+    where c.id = course_id and c.author_id = (select auth.uid()) and c.status in ('draft','rejected')
   )
 )
 with check (
   exists (
     select 1 from public.courses c
     join public.teachers t on t.user_id = c.author_id
-    where c.id = course_id and c.author_id = (select auth.uid())
+    where c.id = course_id and c.author_id = (select auth.uid()) and c.status in ('draft','rejected')
   )
 );
 drop policy if exists umlivo_course_modules_delete_teacher on public.course_modules;
@@ -197,7 +197,7 @@ using (
   exists (
     select 1 from public.courses c
     join public.teachers t on t.user_id = c.author_id
-    where c.id = course_id and c.author_id = (select auth.uid())
+    where c.id = course_id and c.author_id = (select auth.uid()) and c.status in ('draft','rejected')
   )
 );
 
@@ -232,7 +232,7 @@ with check (
     from public.course_modules m
     join public.courses c on c.id = m.course_id
     join public.teachers t on t.user_id = c.author_id
-    where m.id = module_id and c.author_id = (select auth.uid())
+    where m.id = module_id and c.author_id = (select auth.uid()) and c.status in ('draft','rejected')
   )
 );
 drop policy if exists umlivo_course_lessons_update_teacher on public.course_lessons;
@@ -244,7 +244,7 @@ using (
     from public.course_modules m
     join public.courses c on c.id = m.course_id
     join public.teachers t on t.user_id = c.author_id
-    where m.id = module_id and c.author_id = (select auth.uid())
+    where m.id = module_id and c.author_id = (select auth.uid()) and c.status in ('draft','rejected')
   )
 )
 with check (
@@ -253,7 +253,7 @@ with check (
     from public.course_modules m
     join public.courses c on c.id = m.course_id
     join public.teachers t on t.user_id = c.author_id
-    where m.id = module_id and c.author_id = (select auth.uid())
+    where m.id = module_id and c.author_id = (select auth.uid()) and c.status in ('draft','rejected')
   )
 );
 drop policy if exists umlivo_course_lessons_delete_teacher on public.course_lessons;
@@ -265,7 +265,7 @@ using (
     from public.course_modules m
     join public.courses c on c.id = m.course_id
     join public.teachers t on t.user_id = c.author_id
-    where m.id = module_id and c.author_id = (select auth.uid())
+    where m.id = module_id and c.author_id = (select auth.uid()) and c.status in ('draft','rejected')
   )
 );
 
@@ -277,7 +277,7 @@ using (
   learner_id = (select auth.uid())
   or exists (
     select 1 from public.courses c
-    where c.id = course_id and c.author_id = (select auth.uid())
+    where c.id = course_id and c.author_id = (select auth.uid()) and c.status in ('draft','rejected')
   )
 );
 
@@ -322,6 +322,35 @@ grant update (title, lesson_type, content, video_url,
   duration_minutes, sort_order, is_preview)
 on public.course_lessons to authenticated;
 grant delete on public.course_lessons to authenticated;
+
+-- Teachers submit drafts for moderation; they cannot publish directly.
+create or replace function public.umlivo_submit_course_for_review(p_course_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+begin
+  if auth.uid() is null then
+    raise exception 'Необходимо войти в аккаунт';
+  end if;
+  if not exists (
+    select 1 from public.teachers t where t.user_id = auth.uid()
+  ) then
+    raise exception 'Создавать и отправлять курсы могут только одобренные преподаватели';
+  end if;
+
+  update public.courses
+  set status = 'pending_review', updated_at = now()
+  where id = p_course_id
+    and author_id = auth.uid()
+    and status in ('draft','rejected');
+
+  if not found then
+    raise exception 'Курс не найден или сейчас его нельзя отправить на проверку';
+  end if;
+end;
+$fn$;
 
 -- Enrollment is server-mediated. During this phase only free published courses can be joined.
 create or replace function public.umlivo_enroll_free_course(p_course_id uuid)
@@ -414,6 +443,7 @@ $fn$;
 
 revoke all on function public.umlivo_enroll_free_course(uuid) from public, anon;
 revoke all on function public.umlivo_complete_course_lesson(uuid) from public, anon;
+grant execute on function public.umlivo_submit_course_for_review(uuid) to authenticated;
 grant execute on function public.umlivo_enroll_free_course(uuid) to authenticated;
 grant execute on function public.umlivo_complete_course_lesson(uuid) to authenticated;
 
