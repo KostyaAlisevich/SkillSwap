@@ -6,3 +6,8 @@ alter table public.profiles
 
 grant update (display_name, skills_offered, skills_wanted, bio, avatar_url, profile_public)
 on public.profiles to authenticated;
+
+drop policy if exists "Profiles readable by signed-in users" on public.profiles;
+create policy "Profiles readable by signed-in users" on public.profiles
+for select to authenticated
+using (profile_public = true or auth.uid() = user_id);
