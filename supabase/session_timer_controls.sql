@@ -51,7 +51,9 @@ begin
   update public.requests
   set session_started_at = coalesce(session_started_at, now()),
       session_ends_at = now() + (greatest(0, session_remaining_seconds)::text || ' seconds')::interval,
-      session_paused_at = null
+      session_paused_at = null,
+      last_activity_at = now(),
+      last_activity_by = null
   where id = p_request_id
     and status = 'in_progress'
     and auth.uid() in (owner_id, helper_id)
