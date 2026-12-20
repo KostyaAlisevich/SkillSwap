@@ -1,4 +1,4 @@
--- SkillSwap 15: only the request creator can finish a session and rate the helper.
+-- Umlivo: only the request creator can finish a session and rate the helper.
 -- Run this migration in Supabase SQL Editor.
 
 ALTER TABLE public.requests
