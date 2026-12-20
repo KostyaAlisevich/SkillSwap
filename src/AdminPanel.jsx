@@ -8,7 +8,7 @@ const date = value => value ? new Date(value).toLocaleString("ru-RU") : "—";
 export default function AdminPanel({ onToast }) {
   const [allowed,setAllowed]=useState(null),[users,setUsers]=useState([]),[requests,setRequests]=useState([]);
   const [settings,setSettings]=useState({app_name:"Umlivo",description:"Обменивайся навыками, помогай другим и развивайся вместе.",registration_enabled:true,maintenance_mode:false});
-  const [stats,setStats]=useState({}),[logs,setLogs]=useState([]),[query,setQuery]=useState("");
+  const [stats,setStats]=useState({}),[logs,setLogs]=useState([]),[reports,setReports]=useState([]),[query,setQuery]=useState("");
   const [busy,setBusy]=useState(false),[tab,setTab]=useState("overview");
   const [coinAmounts,setCoinAmounts]=useState({}),[coinReasons,setCoinReasons]=useState({}),[profileEdits,setProfileEdits]=useState({});
   const [suspendReasons,setSuspendReasons]=useState({});
@@ -20,13 +20,14 @@ export default function AdminPanel({ onToast }) {
       if(access.error)throw access.error;
       setAllowed(Boolean(access.data));
       if(!access.data)return;
-      const [u,r,c,s,l]=await Promise.all([
+      const [u,r,c,s,l,p]=await Promise.all([
         supabase.rpc("admin_list_users"),supabase.rpc("admin_list_requests"),
-        supabase.rpc("admin_get_stats"),supabase.rpc("admin_get_settings"),supabase.rpc("admin_list_logs",{p_limit:100})
+        supabase.rpc("admin_get_stats"),supabase.rpc("admin_get_settings"),supabase.rpc("admin_list_logs",{p_limit:100}),
+        supabase.rpc("admin_list_user_reports")
       ]);
-      for(const result of [u,r,c,s,l])if(result.error)throw result.error;
+      for(const result of [u,r,c,s,l,p])if(result.error)throw result.error;
       setUsers(u.data||[]);setRequests(r.data||[]);setStats(c.data||{});
-      if(s.data)setSettings(s.data);setLogs(l.data||[]);
+      if(s.data)setSettings(s.data);setLogs(l.data||[]);setReports(p.data||[]);
     }catch(error){onToast?.("Ошибка панели администратора: "+error.message)}
     finally{setBusy(false)}
   };
@@ -61,6 +62,7 @@ export default function AdminPanel({ onToast }) {
     setBusy(true);const {error}=await supabase.rpc("admin_moderate_request",{p_request_id:request.request_id,p_action:action});setBusy(false);
     if(error)return onToast?.("Ошибка модерации: "+error.message);onToast?.("Действие выполнено.");await load();
   };
+  const reviewReport=async(report,status)=>{setBusy(true);const {error}=await supabase.rpc("admin_review_user_report",{p_report_id:report.report_id,p_status:status});setBusy(false);if(error)return onToast?.("Не удалось обновить жалобу: "+error.message);onToast?.("Статус жалобы обновлён.");await load();};
   const saveSettings=async()=>{
     setBusy(true);const {error}=await supabase.rpc("admin_update_settings",{p_app_name:settings.app_name,p_description:settings.description,p_registration_enabled:settings.registration_enabled,p_maintenance_mode:settings.maintenance_mode});setBusy(false);
     if(error)return onToast?.("Не удалось сохранить настройки: "+error.message);onToast?.("Настройки сохранены.");await load();
@@ -68,7 +70,7 @@ export default function AdminPanel({ onToast }) {
 
   if(allowed===null)return <main className="container"><div className="empty">Проверяем права администратора…</div></main>;
   if(!allowed)return <main className="container"><section className="panel"><h2>Доступ запрещён</h2><p className="muted">Этот раздел доступен только администратору.</p></section></main>;
-  const nav=[["overview",LayoutDashboard,"Обзор"],["users",Users,"Пользователи"],["requests",ClipboardList,"Задания"],["logs",History,"Журнал действий"],["settings",Settings,"Настройки"]];
+  const nav=[["overview",LayoutDashboard,"Обзор"],["users",Users,"Пользователи"],["requests",ClipboardList,"Задания"],["reports",Ban,"Жалобы"],["logs",History,"Журнал действий"],["settings",Settings,"Настройки"]];
   return <main className="container admin-page">
     <div className="page-title admin-title"><small>СИСТЕМНОЕ УПРАВЛЕНИЕ</small><h1><ShieldCheck/> Панель администратора</h1><p>Управление Umlivo, пользователями, заданиями и балансами.</p></div>
     <div className="admin-tabs">{nav.map(([id,Icon,label])=><button key={id} className={tab===id?"active":""} onClick={()=>{setTab(id);setQuery("")}}><Icon/>{label}</button>)}<button className="admin-refresh" onClick={load} disabled={busy}><RefreshCw/> Обновить</button></div>
@@ -87,6 +89,7 @@ export default function AdminPanel({ onToast }) {
       <details className="admin-user-details"><summary>Редактировать профиль</summary>{(()=>{const edit=profileEdits[user.user_id]||user;const set=(key,value)=>setProfileEdits(v=>({...v,[user.user_id]:{...(v[user.user_id]||user),[key]:value}}));return <div className="admin-edit-profile"><label>Имя<input value={edit.display_name||""} onChange={e=>set("display_name",e.target.value)} maxLength="30"/></label><label>О себе<textarea rows="2" value={edit.bio||""} onChange={e=>set("bio",e.target.value)} maxLength="300"/></label><label>Может помочь<input value={Array.isArray(edit.skills_offered)?edit.skills_offered.join(", "):edit.skills_offered||""} onChange={e=>set("skills_offered",e.target.value)}/></label><label>Хочет научиться<input value={Array.isArray(edit.skills_wanted)?edit.skills_wanted.join(", "):edit.skills_wanted||""} onChange={e=>set("skills_wanted",e.target.value)}/></label><label>HTTPS-ссылка на аватар<input type="url" value={edit.avatar_url||""} onChange={e=>set("avatar_url",e.target.value)}/></label><label className="toggle-row"><span>Публичный профиль</span><input type="checkbox" checked={Boolean(edit.profile_public)} onChange={e=>set("profile_public",e.target.checked)}/></label><button className="secondary" disabled={busy} onClick={()=>saveUserProfile(user)}><Save/> Сохранить профиль</button></div>})()}</details></article>)}
       {!filteredUsers.length&&<div className="empty">Пользователи не найдены.</div>}</div></section>}
     {tab==="requests"&&<section className="panel admin-requests"><div className="admin-section-heading"><div><h2>Модерация заданий ({filteredRequests.length})</h2><p className="muted">Просмотр, завершение, повторное открытие и удаление заданий.</p></div></div><label className="search admin-search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск по заданию, категории или участнику…"/></label><div className="admin-request-list">{filteredRequests.map(r=><article className="admin-request" key={r.request_id}><div><span className="tag">{r.category}</span><b>{r.title}</b><p>{r.description}</p><small>Автор: {r.owner_name} · Исполнитель: {r.helper_name||"—"}</small><small>Статус: {r.status} · Оценка: {money(r.rating)} ({r.reviews} отзывов) · {date(r.created_at)}</small></div><div className="admin-request-actions">{r.status!=="completed"&&<button className="secondary" disabled={busy} onClick={()=>moderateRequest(r,"complete")}><CheckCircle/> Завершить</button>}{r.status!=="open"&&<button className="secondary" disabled={busy} onClick={()=>moderateRequest(r,"reopen")}><RotateCcw/> Открыть заново</button>}<button className="danger" disabled={busy} onClick={()=>moderateRequest(r,"delete")}><Trash2/> Удалить</button></div></article>)}{!filteredRequests.length&&<div className="empty">Задания не найдены.</div>}</div></section>}
+    {tab==="reports"&&<section className="panel admin-logs"><h2>Жалобы пользователей ({reports.length})</h2><p className="muted">Сообщения о нарушениях и обращения на модерацию.</p>{reports.map(report=><article className="admin-log" key={report.report_id}><b>{report.reporter_name} → {report.reported_name||"объект"}</b><span>{report.reason}</span><small>Статус: {report.status} · {date(report.created_at)} · ID: {report.report_id}</small><div className="admin-request-actions"><button className="secondary" disabled={busy} onClick={()=>reviewReport(report,"reviewing")}>На проверке</button><button className="primary" disabled={busy} onClick={()=>reviewReport(report,"resolved")}>Решено</button><button className="danger" disabled={busy} onClick={()=>reviewReport(report,"rejected")}>Отклонить</button></div></article>)}{!reports.length&&<div className="empty">Жалоб пока нет.</div>}</section>}
     {tab==="logs"&&<section className="panel admin-logs"><h2>Журнал действий</h2><p className="muted">Последние 100 административных операций.</p>{logs.map(log=><article className="admin-log" key={log.id}><b>{log.action}</b><span>{log.actor_email||"Системная операция"} · {log.target_type}: {log.target_id||"—"}</span><small>{date(log.created_at)}</small>{log.details&&Object.keys(log.details).length>0&&<code>{JSON.stringify(log.details)}</code>}</article>)}{!logs.length&&<div className="empty">Записей пока нет.</div>}</section>}
     {tab==="settings"&&<section className="panel admin-settings"><h2><Settings/> Настройки приложения</h2><label>Название приложения<input value={settings.app_name||""} onChange={e=>setSettings(v=>({...v,app_name:e.target.value}))} maxLength="60"/></label><label>Описание приложения<textarea rows="3" value={settings.description||""} onChange={e=>setSettings(v=>({...v,description:e.target.value}))} maxLength="240"/></label><label className="toggle-row"><span><b>Регистрация новых пользователей</b><small>Запретит создание новых аккаунтов.</small></span><input type="checkbox" checked={Boolean(settings.registration_enabled)} onChange={e=>setSettings(v=>({...v,registration_enabled:e.target.checked}))}/></label><label className="toggle-row"><span><b>Режим технического обслуживания</b><small>Показывает предупреждение на экране входа.</small></span><input type="checkbox" checked={Boolean(settings.maintenance_mode)} onChange={e=>setSettings(v=>({...v,maintenance_mode:e.target.checked}))}/></label><button className="primary" onClick={saveSettings} disabled={busy}><Save/> Сохранить настройки</button></section>}
   </main>;
