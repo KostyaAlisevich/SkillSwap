@@ -391,7 +391,73 @@ for each row execute function public.umlivo_sync_level();
 create policy "academy_founder_manage" on public.academy_resources for all to authenticated
 using (public.umlivo_is_founder()) with check (public.umlivo_is_founder());
 
-revoke all on function public.umlivo_is_founder() from public, anon;
+
+alter table public.request_messages
+  add column if not exists is_deleted boolean not null default false;
+alter table public.request_messages
+  drop constraint if exists request_messages_attachment_https;
+alter table public.request_messages
+  add constraint request_messages_attachment_https
+  check (attachment_url is null or attachment_url ~ '^https://');
+
+create or replace function public.umlivo_mark_request_messages_read(p_request_id uuid)
+returns void language plpgsql security definer set search_path = ''
+as $
+begin
+  if not exists(select 1 from public.requests r where r.id=p_request_id and auth.uid() in (r.owner_id,r.helper_id)) then
+    raise exception 'Чат недоступен';
+  end if;
+  update public.request_messages set read_at=now()
+  where request_id=p_request_id and sender_id<>auth.uid() and read_at is null;
+end; $;
+
+create or replace function public.umlivo_edit_request_message(p_message_id uuid,p_body text)
+returns void language plpgsql security definer set search_path = ''
+as $
+begin
+  update public.request_messages m set body=trim(p_body),edited_at=now()
+  where m.id=p_message_id and m.sender_id=auth.uid()
+    and exists(select 1 from public.requests r where r.id=m.request_id and r.status='in_progress' and auth.uid() in (r.owner_id,r.helper_id))
+    and char_length(trim(p_body)) between 1 and 2000;
+  if not found then raise exception 'Нельзя изменить это сообщение'; end if;
+end; $;
+
+create or replace function public.umlivo_delete_request_message(p_message_id uuid)
+returns void language plpgsql security definer set search_path = ''
+as $
+begin
+  update public.request_messages m set body='Сообщение удалено',is_deleted=true,edited_at=now()
+  where m.id=p_message_id and m.sender_id=auth.uid()
+    and exists(select 1 from public.requests r where r.id=m.request_id and r.status='in_progress' and auth.uid() in (r.owner_id,r.helper_id));
+  if not found then raise exception 'Нельзя удалить это сообщение'; end if;
+end; $;
+
+create or replace function public.admin_list_user_reports()
+returns table(report_id uuid,reporter_id uuid,reporter_name text,reported_user_id uuid,reported_name text,
+  request_id uuid,reason text,status text,created_at timestamptz)
+language plpgsql security definer set search_path = ''
+as $
+begin
+  if not public.is_skill_swap_admin() then raise exception 'Недостаточно прав администратора'; end if;
+  return query select r.id,r.reporter_id,coalesce(p1.display_name,'Участник'),r.reported_user_id,
+    coalesce(p2.display_name,''),r.request_id,r.reason,r.status,r.created_at
+  from public.user_reports r
+  left join public.profiles p1 on p1.user_id=r.reporter_id
+  left join public.profiles p2 on p2.user_id=r.reported_user_id
+  order by r.created_at desc;
+end; $;
+
+create or replace function public.admin_review_user_report(p_report_id uuid,p_status text)
+returns void language plpgsql security definer set search_path = ''
+as $
+begin
+  if not public.is_skill_swap_admin() then raise exception 'Недостаточно прав администратора'; end if;
+  if p_status not in ('reviewing','resolved','rejected') then raise exception 'Недопустимый статус жалобы'; end if;
+  update public.user_reports set status=p_status where id=p_report_id;
+  if not found then raise exception 'Жалоба не найдена'; end if;
+end; $;
+
+\nrevoke all on function public.umlivo_is_founder() from public, anon;
 revoke all on function public.umlivo_apply_teacher(text,text,integer,text,text,text,text,text) from public, anon;
 revoke all on function public.umlivo_founder_decide_teacher(uuid,boolean,text) from public, anon;
 revoke all on function public.umlivo_teacher_directory() from public, anon;
@@ -403,6 +469,11 @@ revoke all on function public.umlivo_mark_notification_read(uuid) from public, a
 revoke all on function public.umlivo_create_report(uuid,uuid,text) from public, anon;
 revoke all on function public.umlivo_block_user(uuid,boolean) from public, anon;
 revoke all on function public.rate_help_request(uuid,integer) from public, anon;
+revoke all on function public.umlivo_mark_request_messages_read(uuid) from public, anon;
+revoke all on function public.umlivo_edit_request_message(uuid,text) from public, anon;
+revoke all on function public.umlivo_delete_request_message(uuid) from public, anon;
+revoke all on function public.admin_list_user_reports() from public, anon;
+revoke all on function public.admin_review_user_report(uuid,text) from public, anon;
 
 grant execute on function public.umlivo_is_founder() to authenticated;
 grant execute on function public.umlivo_apply_teacher(text,text,integer,text,text,text,text,text) to authenticated;
@@ -416,6 +487,11 @@ grant execute on function public.umlivo_mark_notification_read(uuid) to authenti
 grant execute on function public.umlivo_create_report(uuid,uuid,text) to authenticated;
 grant execute on function public.umlivo_block_user(uuid,boolean) to authenticated;
 grant execute on function public.rate_help_request(uuid,integer) to authenticated;
+grant execute on function public.umlivo_mark_request_messages_read(uuid) to authenticated;
+grant execute on function public.umlivo_edit_request_message(uuid,text) to authenticated;
+grant execute on function public.umlivo_delete_request_message(uuid) to authenticated;
+grant execute on function public.admin_list_user_reports() to authenticated;
+grant execute on function public.admin_review_user_report(uuid,text) to authenticated;
 
 do $$
 begin
