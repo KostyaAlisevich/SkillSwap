@@ -107,6 +107,9 @@ export default function App(){
   try{
    if(!supabase)throw new Error("Нет настроек Supabase. Проверь Vercel Environment Variables.");
    if(authMode==="signup"){
+    const {data:publicSettings,error:settingsError}=await supabase.rpc("get_public_app_settings");
+    if(settingsError)throw settingsError;
+    if(publicSettings?.registration_enabled===false)throw new Error("Регистрация новых пользователей временно отключена администратором.");
     const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{display_name:authName.trim()||"Участник SkillSwap"}}});
     if(error)throw error;
     if(data.session){if(authName.trim()){const {error:profileError}=await supabase.from("profiles").update({display_name:authName.trim()}).eq("user_id",data.user.id);if(profileError)throw profileError;}setSettingsEmail(data.user.email||"");await refreshProfile(data.user.id);await refreshRequests();setAuthMessage("Аккаунт создан. Добро пожаловать!");}
