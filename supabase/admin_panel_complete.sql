@@ -158,4 +158,35 @@ GRANT EXECUTE ON FUNCTION public.admin_list_users(),public.admin_adjust_coins(uu
  public.admin_moderate_request(uuid,text),public.admin_get_stats(),public.admin_list_logs(integer)
  TO authenticated;
 
+
+-- Audit profile and application-settings edits made by an administrator.
+CREATE OR REPLACE FUNCTION public.admin_audit_row_change()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $
+BEGIN
+  IF public.is_skill_swap_admin() THEN
+    IF TG_TABLE_NAME='app_settings' THEN
+      PERFORM public.admin_write_log('Изменение настроек приложения','settings','global',
+        jsonb_build_object('app_name',NEW.app_name,'registration_enabled',NEW.registration_enabled,
+          'maintenance_mode',NEW.maintenance_mode));
+    ELSIF TG_TABLE_NAME='profiles' AND OLD.user_id IS DISTINCT FROM NEW.user_id THEN
+      PERFORM public.admin_write_log('Изменение профиля','user',NEW.user_id::text,'{}'::jsonb);
+    ELSIF TG_TABLE_NAME='profiles' AND (
+      OLD.display_name IS DISTINCT FROM NEW.display_name OR OLD.bio IS DISTINCT FROM NEW.bio OR
+      OLD.avatar_url IS DISTINCT FROM NEW.avatar_url OR OLD.profile_public IS DISTINCT FROM NEW.profile_public OR
+      OLD.skills_offered IS DISTINCT FROM NEW.skills_offered OR OLD.skills_wanted IS DISTINCT FROM NEW.skills_wanted
+    ) THEN
+      PERFORM public.admin_write_log('Редактирование профиля','user',NEW.user_id::text,'{}'::jsonb);
+    END IF;
+  END IF;
+  RETURN NEW;
+END; $;
+
+DROP TRIGGER IF EXISTS admin_audit_app_settings ON public.app_settings;
+CREATE TRIGGER admin_audit_app_settings AFTER UPDATE ON public.app_settings
+FOR EACH ROW EXECUTE FUNCTION public.admin_audit_row_change();
+
+DROP TRIGGER IF EXISTS admin_audit_profiles ON public.profiles;
+CREATE TRIGGER admin_audit_profiles AFTER UPDATE ON public.profiles
+FOR EACH ROW EXECUTE FUNCTION public.admin_audit_row_change();
+
 NOTIFY pgrst,'reload schema';
