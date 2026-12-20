@@ -41,3 +41,32 @@
 /* Dialogs must cover sticky headers and the mobile navigation. */
 .overlay{z-index:2000}
 .toast{z-index:2100}
+
+
+/* Administrator dashboard */
+.admin-title h1{display:flex;align-items:center;gap:10px}.admin-title h1 svg{width:25px;color:var(--blue)}
+.admin-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.admin-stats article{display:grid;grid-template-columns:38px 1fr;grid-template-rows:auto auto;align-items:center;gap:2px 10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
+.admin-stats article>svg{grid-row:span 2;width:38px;height:38px;padding:10px;border-radius:11px;background:#edf5ff;color:var(--blue)}
+.admin-stats article b{font-size:19px}.admin-stats article small{font-size:10px;color:var(--muted)}
+.admin-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.admin-tabs button{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#70849b;padding:10px 13px;font-size:11px;font-weight:800}
+.admin-tabs button svg{width:15px}.admin-tabs button.active{background:#edf5ff;color:var(--blue);border-color:#cfe2ff}.admin-tabs .admin-refresh{margin-left:auto}
+.admin-users,.admin-settings{padding:20px}.admin-section-heading h2,.admin-settings h2{font-size:17px;margin:0 0 5px}.admin-search{margin:15px 0}
+.admin-user-list{display:grid;gap:11px}.admin-user{border:1px solid var(--line);border-radius:13px;padding:14px}
+.admin-user-main{display:flex;align-items:center;gap:10px;min-width:0}
+.admin-user-avatar{width:39px;height:39px;flex:0 0 39px;border-radius:12px;background:#eaf3ff;color:var(--blue);display:grid;place-items:center;font-weight:800}
+.admin-user-info{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}.admin-user-info b{font-size:12px}.admin-user-info span,.admin-user-info small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.admin-user-balance{display:flex;align-items:center;gap:5px;padding:8px 10px;border-radius:9px;background:#fff7e7;color:#987226;font-size:12px}.admin-user-balance svg{width:15px}
+.admin-user-actions{display:grid;grid-template-columns:1fr 1.5fr auto;align-items:end;gap:8px;margin-top:13px}
+.admin-user-actions label,.admin-settings>label{display:block;font-size:10px;font-weight:800;color:#526a82}
+.admin-user-actions input{display:block;width:100%;min-width:0;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:9px;font-size:11px}
+.admin-user-actions button{white-space:nowrap}
+.admin-user-details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.admin-user-details summary{font-size:10px;font-weight:800;color:var(--blue);cursor:pointer}
+.admin-user-details div{padding:6px 0}.admin-user-details p{font-size:10px;color:#718299;overflow-wrap:anywhere;margin:6px 0}
+.admin-settings h2{display:flex;align-items:center;gap:8px;margin-bottom:16px}.admin-settings h2 svg{width:18px;color:var(--blue)}
+.admin-settings>label{margin:14px 0}.admin-settings .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.admin-settings .toggle-row span{display:flex;flex-direction:column;gap:4px}.admin-settings .toggle-row small{font-size:10px;color:var(--muted);font-weight:400}
+.admin-settings .toggle-row input{width:18px;height:18px;accent-color:var(--blue)}
+@media(max-width:760px){.admin-user-actions{grid-template-columns:1fr}.admin-user-actions button{width:100%}.admin-tabs{display:grid;grid-template-columns:1fr 1fr}.admin-tabs .admin-refresh{margin:0;grid-column:1/-1}.admin-user-main{align-items:flex-start}.admin-user-balance{margin-left:auto}.admin-user-info small{font-size:9px}.admin-users,.admin-settings{padding:14px}}
