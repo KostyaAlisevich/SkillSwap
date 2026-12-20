@@ -302,6 +302,7 @@ export default function App(){
   <div className="mobile-bottom-nav">
     <button type="button" className={page==="feed"?"active":""} onClick={()=>setPage("feed")}><Compass/><span>Лента</span></button>
     <button type="button" className={page==="profile"?"active":""} onClick={()=>setPage("profile")}><UserRound/><span>Профиль</span></button>
+    <button type="button" className={page==="hub"?"active":""} onClick={()=>setPage("hub")}><GraduationCap/><span>Развитие</span></button>
     <button type="button" className={page==="settings"?"active":""} onClick={()=>setPage("settings")}><Settings/><span>Настройки</span></button>{adminEnabled&&<button type="button" className={page==="admin"?"active":""} onClick={()=>setPage("admin")}><ShieldCheck/><span>Админ</span></button>}
   </div>
   {page==="feed"&&<main className="container">{loading&&<div className="empty">Подключаемся к Umlivo…</div>}<section className="hero"><div><small>ОБМЕН ЗНАНИЯМИ · 15 МИНУТ</small><h1>У каждого есть чему<br/>научить другого.</h1><p>{appDescription}</p><button className="primary" onClick={()=>setShowCreate(true)}><Plus/>Создать запрос</button></div><div className="hero-art">🤝<span>💡</span><span>🎨</span></div></section>
