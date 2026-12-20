@@ -8,6 +8,8 @@ const errorText = error => error?.message || "Не удалось выполни
 export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged }) {
   const [tab,setTab]=useState("teachers");
   const [teachers,setTeachers]=useState([]);
+  const [people,setPeople]=useState([]);
+  const [followedIds,setFollowedIds]=useState([]);
   const [applications,setApplications]=useState([]);
   const [myApplication,setMyApplication]=useState(null);
   const [myReviews,setMyReviews]=useState([]);
@@ -36,12 +38,14 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       supabase.from("teacher_lessons").select("*").or("teacher_id.eq."+userId+",learner_id.eq."+userId).order("starts_at",{ascending:true}),
       supabase.from("teacher_lesson_reviews").select("lesson_id").eq("learner_id",userId),
       supabase.from("notifications").select("*").eq("user_id",userId).order("created_at",{ascending:false}).limit(40),
-      supabase.from("academy_resources").select("*").eq("is_published",true).order("created_at",{ascending:false})
+      supabase.from("academy_resources").select("*").eq("is_published",true).order("created_at",{ascending:false}),
+      supabase.from("profiles").select("user_id,display_name,skills_offered,avatar_url,level,xp").eq("profile_public",true).limit(100),
+      supabase.from("user_follows").select("followed_id").eq("follower_id",userId)
     ];
     if(isFounder)jobs.push(supabase.from("teacher_applications").select("*").eq("status","pending").order("created_at",{ascending:true}));
     const results=await Promise.all(jobs);
-    const [directory,ownApp,reviews,lessonRows,learnerReviews,notes,academy,founderApps]=results;
-    const failed=results.slice(0,7).find(x=>x.error);
+    const [directory,ownApp,reviews,lessonRows,learnerReviews,notes,academy,profiles,follows,founderApps]=results;
+    const failed=results.find(x=>x.error);
     if(failed)onToast?.("Не удалось загрузить раздел: "+errorText(failed.error));
     setTeachers(directory.data||[]);
     setMyApplication(ownApp.data?.[0]||null);
@@ -50,6 +54,8 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     setReviewedLessonIds((learnerReviews.data||[]).map(r=>r.lesson_id));
     setNotifications(notes.data||[]);
     setResources(academy.data||[]);
+    setPeople(profiles.data||[]);
+    setFollowedIds((follows.data||[]).map(x=>x.followed_id));
     if(isFounder)setApplications(founderApps?.data||[]);
     setBusy(false);
   };
@@ -65,6 +71,8 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   },[userId,isFounder]);
 
   const filteredTeachers=useMemo(()=>teachers.filter(t=>[t.display_name,t.specialty,t.about].join(" ").toLowerCase().includes(query.toLowerCase())),[teachers,query]);
+  const filteredPeople=useMemo(()=>people.filter(p=>(p.skills_offered||[]).join(" ").toLowerCase().includes(query.toLowerCase())||p.display_name.toLowerCase().includes(query.toLowerCase())),[people,query]);
+  const toggleFollow=async id=>{const next=!followedIds.includes(id);const {error}=await supabase.rpc("umlivo_follow_user",{p_target:id,p_follow:next});if(error)return onToast?.(errorText(error));setFollowedIds(old=>next?[...old,id]:old.filter(x=>x!==id));};
   const reviewAverage=useMemo(()=>myReviews.length?myReviews.reduce((n,r)=>n+Number(r.rating),0)/myReviews.length:0,[myReviews]);
   const canApply=myReviews.length>=10&&reviewAverage===5&&myApplication?.status!=="pending"&&myApplication?.status!=="approved";
 
@@ -148,7 +156,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     const {error}=await supabase.rpc("umlivo_block_user",{p_target:id,p_block:true});
     onToast?.(error?errorText(error):"Пользователь заблокирован.");
   };
-  const nav=[["teachers",GraduationCap,"Учителя"],["calendar",CalendarDays,"Занятия"],["academy",BookOpen,"Academy"],["notifications",Bell,"Уведомления"],["safety",ShieldAlert,"Безопасность"],...(isFounder?[["applications",Award,"Заявки"]]:[])];
+  const nav=[["teachers",GraduationCap,"Учителя"],["skills",Search,"Навыки"],["leaderboard",Award,"Рейтинг"],["calendar",CalendarDays,"Занятия"],["academy",BookOpen,"Academy"],["notifications",Bell,"Уведомления"],["safety",ShieldAlert,"Безопасность"],...(isFounder?[["applications",Award,"Заявки"]]:[])];
   const unread=notifications.filter(n=>!n.is_read).length;
 
   return <main className="container umlivo-hub">
@@ -163,7 +171,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
         <div className="teacher-card-title"><h3>{t.display_name}</h3><span className="teacher-badge"><Award/> Учитель</span></div>
         <b>{t.specialty}</b><p>{t.about}</p>
         <div className="teacher-rating"><Star fill="currentColor"/><strong>{Number(t.rating).toFixed(2)}</strong><span>{t.review_count} отзывов · уровень {t.level}</span></div>
-        <div className="teacher-actions"><button className="primary" onClick={()=>setSelectedTeacher(t)}><CalendarDays/> Записаться</button><button className="secondary" onClick={()=>blockUser(t.user_id)} title="Заблокировать"><ShieldAlert/></button></div>
+        <div className="teacher-actions"><button className="primary" onClick={()=>setSelectedTeacher(t)}><CalendarDays/> Записаться</button><button className="secondary" onClick={()=>toggleFollow(t.user_id)}>{followedIds.includes(t.user_id)?"★ В избранном":"☆ В избранное"}</button><button className="secondary" onClick={()=>blockUser(t.user_id)} title="Заблокировать"><ShieldAlert/></button></div>
       </article>)}</div>
       {!filteredTeachers.length&&<div className="empty">Пока нет учителей по этому запросу.</div>}
       <section className="panel teacher-apply"><h3>Стать учителем Umlivo</h3>
@@ -180,6 +188,8 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       </section>
     </section>}
 
+    {tab==="skills"&&<section className="hub-section"><h2>Каталог навыков</h2><p className="muted">Ищи людей по тому, чем они готовы поделиться.</p><label className="search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Имя или навык…"/></label><div className="skill-directory">{filteredPeople.map(p=><article className="panel skill-person" key={p.user_id}><div><b>{p.display_name}</b><small>Уровень {p.level} · {p.xp} XP</small><div className="tags">{(p.skills_offered||[]).map(skill=><span key={skill}>{skill}</span>)}</div></div><button className="secondary" onClick={()=>toggleFollow(p.user_id)}>{followedIds.includes(p.user_id)?"★ В избранном":"☆ В избранное"}</button></article>)}</div>{!filteredPeople.length&&<div className="empty">По этому запросу никого не найдено.</div>}</section>}
+    {tab==="leaderboard"&&<section className="panel hub-section"><h2>Рейтинг участников</h2><p className="muted">Опыт начисляется за завершённую помощь и обучение.</p><div className="leaderboard-list">{[...people].sort((a,b)=>Number(b.xp||0)-Number(a.xp||0)).slice(0,20).map((p,i)=><article className="leaderboard-row" key={p.user_id}><strong>{i+1}</strong><span>{p.display_name}</span><small>Уровень {p.level}</small><b>{p.xp} XP</b></article>)}</div></section>}
     {tab==="applications"&&isFounder&&<section className="panel hub-section"><h2>Заявки на статус учителя</h2>{applications.map(app=><article className="application-card" key={app.id}><div><b>{app.first_name} {app.last_name} · {app.age} лет</b><small>{app.specialty} · {app.contact_email}</small><p>{app.about}</p><p><b>Сильные стороны:</b> {app.strengths}</p><p><b>Зоны роста:</b> {app.improvements}</p><small>Подана: {dateLabel(app.created_at)}</small></div><div className="application-actions"><input value={rejectReasons[app.id]||""} onChange={e=>setRejectReasons(v=>({...v,[app.id]:e.target.value}))} placeholder="Причина отказа (если нужен отказ)"/><button className="primary" disabled={busy} onClick={()=>decideApplication(app,true)}><Check/> Одобрить</button><button className="secondary" disabled={busy} onClick={()=>decideApplication(app,false)}><X/> Отклонить</button></div></article>)}{!applications.length&&<div className="empty">Новых заявок нет.</div>}</section>}
 
     {tab==="calendar"&&<section className="hub-section"><h2>Мои занятия</h2><p className="muted">Запросы на занятия, подтверждённые встречи и история обучения.</p><div className="lesson-list">{lessons.map(l=><article className="panel lesson-card" key={l.id}><div><small>{l.teacher_id===userId?"Ты — учитель":"Ты — ученик"}</small><h3>{l.title}</h3><p>{l.details}</p><b>{dateLabel(l.starts_at)} · {l.duration_minutes} минут</b><span className={"lesson-status "+l.status}>{({requested:"Ожидает подтверждения",confirmed:"Подтверждено",completed:"Завершено",cancelled:"Отменено"})[l.status]}</span></div><div className="lesson-actions">
