@@ -123,6 +123,7 @@ export default function App(){
   {review&&<Modal title="Как прошла помощь?" subtitle="Оцени совместную работу." onClose={()=>setReview(false)}><div className="star-picker">{[1,2,3,4,5].map(n=><button key={n} className={n<=stars?"on":""} onClick={()=>setStars(n)}>★</button>)}</div><div className="modal-actions"><button className="secondary" onClick={complete}>Позже</button><button className="primary" onClick={complete}>Отправить отзыв</button></div></Modal>}
   {toast&&<div className="toast">{toast}</div>}
   <button className="mobile-add" onClick={()=>setShowCreate(true)} aria-label="Создать запрос"><Plus/></button>
+  </>}
  </div>
 }
 function SkillBox({title,values,add,remove}){const [value,setValue]=useState("");return <section className="panel skill-box"><h3>{title}</h3><div className="tags">{values.map(v=><span key={v}>{v}<button onClick={()=>remove(v)}>×</button></span>)}</div><form onSubmit={e=>{e.preventDefault();add(value);setValue("")}}><input value={value} onChange={e=>setValue(e.target.value)} placeholder="Добавить навык" maxLength="24"/><button className="secondary">Добавить</button></form></section>}
