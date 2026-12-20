@@ -1,4 +1,4 @@
--- SkillSwap 15: profile and account settings
+-- Umlivo: profile and account settings
 alter table public.profiles
   add column if not exists bio text not null default '',
   add column if not exists avatar_url text,
