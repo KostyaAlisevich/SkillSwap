@@ -1,114 +1,115 @@
--- Shared SkillSwap session timer: run once in Supabase SQL Editor.
-alter table public.requests
-  add column if not exists session_started_at timestamptz,
-  add column if not exists session_ends_at timestamptz;
+-- SkillSwap 15: shared 15-minute timer and synchronized pause/resume.
+-- Run once after schema.sql, profile_settings.sql and request_chat.sql.
+-- The inactivity migration later replaces claim_help_request with its extended version.
 
--- Give already accepted tasks a shared 15-minute timer starting now.
-update public.requests
-set session_started_at = now(),
+ALTER TABLE public.requests
+  ADD COLUMN IF NOT EXISTS session_started_at timestamptz,
+  ADD COLUMN IF NOT EXISTS session_ends_at timestamptz,
+  ADD COLUMN IF NOT EXISTS session_paused_at timestamptz,
+  ADD COLUMN IF NOT EXISTS session_remaining_seconds integer;
+
+-- Initialize only sessions that are not currently paused.
+UPDATE public.requests
+SET session_started_at = COALESCE(session_started_at, now()),
     session_ends_at = now() + interval '15 minutes'
-where status = 'in_progress'
-  and session_ends_at is null;
+WHERE status = 'in_progress'
+  AND session_ends_at IS NULL
+  AND session_paused_at IS NULL;
 
-create or replace function public.claim_help_request(p_request_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  if auth.uid() is null then
-    raise exception 'Необходимо войти в аккаунт';
-  end if;
+UPDATE public.requests
+SET session_remaining_seconds = GREATEST(
+  0,
+  CEIL(EXTRACT(EPOCH FROM (session_ends_at - now())))::integer
+)
+WHERE status = 'in_progress'
+  AND session_ends_at IS NOT NULL
+  AND session_remaining_seconds IS NULL;
 
-  update public.requests
-  set helper_id = auth.uid(),
+CREATE OR REPLACE FUNCTION public.claim_help_request(p_request_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Необходимо войти в аккаунт';
+  END IF;
+
+  UPDATE public.requests
+  SET helper_id = auth.uid(),
       status = 'in_progress',
       session_started_at = now(),
-      session_ends_at = now() + interval '15 minutes'
-  where id = p_request_id
-    and owner_id <> auth.uid()
-    and status = 'open';
+      session_ends_at = now() + interval '15 minutes',
+      session_paused_at = NULL,
+      session_remaining_seconds = NULL
+  WHERE id = p_request_id
+    AND owner_id <> auth.uid()
+    AND status = 'open';
 
-  if not found then
-    raise exception 'Запрос уже занят или недоступен';
-  end if;
-end;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Запрос уже занят или недоступен';
+  END IF;
+END;
 $$;
 
-revoke all on function public.claim_help_request(uuid) from public, anon;
-grant execute on function public.claim_help_request(uuid) to authenticated;
-
--- Shared pause/resume controls for the SkillSwap session timer.
-alter table public.requests
-  add column if not exists session_paused_at timestamptz,
-  add column if not exists session_remaining_seconds integer;
-
-update public.requests
-set session_remaining_seconds = greatest(
-  0,
-  ceil(extract(epoch from (session_ends_at - now())))::integer
-)
-where status = 'in_progress'
-  and session_ends_at is not null
-  and session_remaining_seconds is null;
-
-create or replace function public.pause_help_session(p_request_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  update public.requests
-  set session_remaining_seconds = greatest(
+CREATE OR REPLACE FUNCTION public.pause_help_session(p_request_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  UPDATE public.requests
+  SET session_remaining_seconds = GREATEST(
         0,
-        ceil(extract(epoch from (session_ends_at - now())))::integer
+        CEIL(EXTRACT(EPOCH FROM (session_ends_at - now())))::integer
       ),
       session_paused_at = now(),
-      session_ends_at = null
-  where id = p_request_id
-    and status = 'in_progress'
-    and auth.uid() in (owner_id, helper_id)
-    and session_paused_at is null
-    and session_ends_at is not null
-    and session_ends_at > now();
+      session_ends_at = NULL
+  WHERE id = p_request_id
+    AND status = 'in_progress'
+    AND auth.uid() IN (owner_id, helper_id)
+    AND session_paused_at IS NULL
+    AND session_ends_at IS NOT NULL
+    AND session_ends_at > now();
 
-  if not found then
-    raise exception 'Таймер уже остановлен или сессия недоступна';
-  end if;
-end;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Таймер уже остановлен, завершён или сессия недоступна';
+  END IF;
+END;
 $$;
 
-create or replace function public.resume_help_session(p_request_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  update public.requests
-  set session_started_at = coalesce(session_started_at, now()),
-      session_ends_at = now() + (greatest(0, session_remaining_seconds)::text || ' seconds')::interval,
-      session_paused_at = null,
+CREATE OR REPLACE FUNCTION public.resume_help_session(p_request_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  UPDATE public.requests
+  SET session_started_at = COALESCE(session_started_at, now()),
+      session_ends_at = now() + (GREATEST(0, session_remaining_seconds)::text || ' seconds')::interval,
+      session_paused_at = NULL,
       last_activity_at = now(),
-      last_activity_by = null
-  where id = p_request_id
-    and status = 'in_progress'
-    and auth.uid() in (owner_id, helper_id)
-    and session_paused_at is not null
-    and coalesce(session_remaining_seconds, 0) > 0;
+      last_activity_by = NULL
+  WHERE id = p_request_id
+    AND status = 'in_progress'
+    AND auth.uid() IN (owner_id, helper_id)
+    AND session_paused_at IS NOT NULL
+    AND COALESCE(session_remaining_seconds, 0) > 0;
 
-  if not found then
-    raise exception 'Таймер нельзя продолжить: время закончилось или сессия недоступна';
-  end if;
-end;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Таймер нельзя продолжить: время закончилось или сессия недоступна';
+  END IF;
+END;
 $$;
 
-revoke all on function public.pause_help_session(uuid) from public, anon;
-revoke all on function public.resume_help_session(uuid) from public, anon;
-grant execute on function public.pause_help_session(uuid) to authenticated;
-grant execute on function public.resume_help_session(uuid) to authenticated;
+REVOKE ALL ON FUNCTION public.claim_help_request(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.pause_help_session(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.resume_help_session(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.claim_help_request(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.pause_help_session(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.resume_help_session(uuid) TO authenticated;
 
--- Refresh Supabase/PostgREST function cache after timer migration.
 NOTIFY pgrst, 'reload schema';
