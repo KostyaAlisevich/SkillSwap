@@ -26,6 +26,10 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const [reviewing,setReviewing]=useState(null);
   const [reviewRating,setReviewRating]=useState(5);
   const [reviewComment,setReviewComment]=useState("");
+  const [chatLesson,setChatLesson]=useState(null);
+  const [lessonMessages,setLessonMessages]=useState([]);
+  const [lessonMessageDraft,setLessonMessageDraft]=useState("");
+  const [chatLoading,setChatLoading]=useState(false);
   const [academyForm,setAcademyForm]=useState({title:"",description:"",category:"Общее",resource_url:""});
   const [reportForm,setReportForm]=useState({reported_user_id:"",reason:""});
   const [rejectReasons,setRejectReasons]=useState({});
@@ -74,6 +78,37 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       .subscribe();
     return()=>{supabase.removeChannel(channel)};
   },[userId,isFounder]);
+
+  useEffect(()=>{
+    if(!chatLesson?.id)return;
+    let active=true;
+    const loadMessages=async()=>{
+      setChatLoading(true);
+      const {data,error}=await supabase.from("teacher_lesson_messages").select("*").eq("lesson_id",chatLesson.id).order("created_at",{ascending:true});
+      if(!active)return;
+      if(error)onToast?.("Не удалось загрузить переписку: "+errorText(error));
+      setLessonMessages(data||[]);setChatLoading(false);
+    };
+    loadMessages();
+    const channel=supabase.channel("teacher-lesson-chat-"+chatLesson.id)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_messages",filter:"lesson_id=eq."+chatLesson.id},payload=>setLessonMessages(old=>old.some(m=>m.id===payload.new.id)?old:[...old,payload.new]))
+      .subscribe();
+    return()=>{active=false;supabase.removeChannel(channel)};
+  },[chatLesson?.id]);
+  const openLessonChat=async lesson=>{
+    if(lesson.status!=="confirmed"&&lesson.status!=="completed")return onToast?.("Чат доступен после подтверждения занятия.");
+    const otherId=lesson.teacher_id===userId?lesson.learner_id:lesson.teacher_id;
+    const {data:profile}=await supabase.from("profiles").select("display_name").eq("user_id",otherId).maybeSingle();
+    setLessonMessages([]);setLessonMessageDraft("");setChatLesson({...lesson,otherName:profile?.display_name||"Участник"});
+  };
+  const sendLessonMessage=async e=>{
+    e.preventDefault();const body=lessonMessageDraft.trim();if(!body||!chatLesson)return;
+    setChatLoading(true);
+    const {data,error}=await supabase.from("teacher_lesson_messages").insert({lesson_id:chatLesson.id,sender_id:userId,body}).select("*").single();
+    setChatLoading(false);
+    if(error)return onToast?.("Не удалось отправить сообщение: "+errorText(error));
+    setLessonMessages(old=>old.some(m=>m.id===data.id)?old:[...old,data]);setLessonMessageDraft("");
+  };
 
   const filteredTeachers=useMemo(()=>teachers.filter(t=>t.user_id!==userId&&!blockedIds.includes(t.user_id)&&[t.display_name,t.specialty,t.about].join(" ").toLowerCase().includes(query.toLowerCase())),[teachers,query,blockedIds,userId]);
   const filteredPeople=useMemo(()=>people.filter(p=>p.user_id!==userId&&!blockedIds.includes(p.user_id)&&((p.skills_offered||[]).join(" ").toLowerCase().includes(query.toLowerCase())||p.display_name.toLowerCase().includes(query.toLowerCase()))),[people,query,blockedIds,userId]);
@@ -201,7 +236,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
 
     {tab==="calendar"&&<section className="hub-section"><h2>Мои занятия</h2><p className="muted">Запросы на занятия, подтверждённые встречи и история обучения.</p><div className="lesson-list">{lessons.map(l=><article className="panel lesson-card" key={l.id}><div><small>{l.teacher_id===userId?"Ты — учитель":"Ты — ученик"}</small><h3>{l.title}</h3><p>{l.details}</p><b>{dateLabel(l.starts_at)} · {l.duration_minutes} минут</b><span className={"lesson-status "+l.status}>{({requested:"Ожидает подтверждения",confirmed:"Подтверждено",completed:"Завершено",cancelled:"Отменено"})[l.status]}</span></div><div className="lesson-actions">
         {l.teacher_id===userId&&l.status==="requested"&&<button className="primary" disabled={busy} onClick={()=>updateLesson(l,"confirmed")}>Подтвердить</button>}
-        {l.teacher_id===userId&&l.status==="confirmed"&&<button className="primary" disabled={busy} onClick={()=>updateLesson(l,"completed")}>Завершить</button>}
+        {(l.teacher_id===userId||l.learner_id===userId)&&l.status==="confirmed"&&<button className="primary" onClick={()=>openLessonChat(l)}><Send/> Написать {l.teacher_id===userId?"ученику":"учителю"}</button>}{l.teacher_id===userId&&l.status==="confirmed"&&<button className="secondary" disabled={busy} onClick={()=>updateLesson(l,"completed")}>Завершить</button>}{(l.teacher_id===userId||l.learner_id===userId)&&l.status==="completed"&&<button className="secondary" onClick={()=>openLessonChat(l)}><Send/> Переписка</button>}
         {l.learner_id===userId&&l.status==="completed"&&!reviewedLessonIds.includes(l.id)&&<button className="secondary" onClick={()=>setReviewing(l)}><Star/> Оценить</button>}
         {reviewedLessonIds.includes(l.id)&&<span className="lesson-status completed">Отзыв оставлен</span>}{(l.status==="requested"||l.status==="confirmed")&&<button className="secondary" disabled={busy} onClick={()=>updateLesson(l,"cancelled")}>Отменить</button>}
       </div></article>)}</div>{!lessons.length&&<div className="empty">Занятий пока нет. Выбери учителя в каталоге.</div>}</section>}
