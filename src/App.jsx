@@ -62,7 +62,7 @@ export default function App(){
   return()=>{alive=false};
  },[]);
  useEffect(()=>{
-  if(!userId)return;
+  if(!userId||loading)return;
   const timer=setTimeout(async()=>{
    const {error}=await supabase.from("profiles").update({display_name:name,skills_offered:offers,skills_wanted:wants}).eq("user_id",userId);
    if(error)setToast("Не удалось сохранить профиль: "+error.message);
