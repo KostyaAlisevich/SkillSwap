@@ -11,6 +11,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const [applications,setApplications]=useState([]);
   const [myApplication,setMyApplication]=useState(null);
   const [myReviews,setMyReviews]=useState([]);
+  const [reviewedLessonIds,setReviewedLessonIds]=useState([]);
   const [lessons,setLessons]=useState([]);
   const [notifications,setNotifications]=useState([]);
   const [resources,setResources]=useState([]);
@@ -33,18 +34,20 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       supabase.from("teacher_applications").select("*").eq("user_id",userId).order("created_at",{ascending:false}).limit(1),
       supabase.from("teacher_lesson_reviews").select("rating").eq("teacher_id",userId),
       supabase.from("teacher_lessons").select("*").or("teacher_id.eq."+userId+",learner_id.eq."+userId).order("starts_at",{ascending:true}),
+      supabase.from("teacher_lesson_reviews").select("lesson_id").eq("learner_id",userId),
       supabase.from("notifications").select("*").eq("user_id",userId).order("created_at",{ascending:false}).limit(40),
       supabase.from("academy_resources").select("*").eq("is_published",true).order("created_at",{ascending:false})
     ];
     if(isFounder)jobs.push(supabase.from("teacher_applications").select("*").eq("status","pending").order("created_at",{ascending:true}));
     const results=await Promise.all(jobs);
-    const [directory,ownApp,reviews,lessonRows,notes,academy,founderApps]=results;
-    const failed=results.slice(0,6).find(x=>x.error);
+    const [directory,ownApp,reviews,lessonRows,learnerReviews,notes,academy,founderApps]=results;
+    const failed=results.slice(0,7).find(x=>x.error);
     if(failed)onToast?.("Не удалось загрузить раздел: "+errorText(failed.error));
     setTeachers(directory.data||[]);
     setMyApplication(ownApp.data?.[0]||null);
     setMyReviews(reviews.data||[]);
     setLessons(lessonRows.data||[]);
+    setReviewedLessonIds((learnerReviews.data||[]).map(r=>r.lesson_id));
     setNotifications(notes.data||[]);
     setResources(academy.data||[]);
     if(isFounder)setApplications(founderApps?.data||[]);
@@ -63,7 +66,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
 
   const filteredTeachers=useMemo(()=>teachers.filter(t=>[t.display_name,t.specialty,t.about].join(" ").toLowerCase().includes(query.toLowerCase())),[teachers,query]);
   const reviewAverage=useMemo(()=>myReviews.length?myReviews.reduce((n,r)=>n+Number(r.rating),0)/myReviews.length:0,[myReviews]);
-  const canApply=myReviews.length>=10&&reviewAverage===5&&!myApplication;
+  const canApply=myReviews.length>=10&&reviewAverage===5&&myApplication?.status!=="pending"&&myApplication?.status!=="approved";
 
   const submitApplication=async e=>{
     e.preventDefault();
@@ -164,7 +167,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       </article>)}</div>
       {!filteredTeachers.length&&<div className="empty">Пока нет учителей по этому запросу.</div>}
       <section className="panel teacher-apply"><h3>Стать учителем Umlivo</h3>
-        {myApplication?<p className="muted">Последняя заявка: <b>{myApplication.status==="pending"?"На рассмотрении":myApplication.status==="approved"?"Одобрена":"Отклонена"}</b>{myApplication.decision_reason?" · "+myApplication.decision_reason:""}</p>
+        {myApplication&&myApplication.status!=="rejected"?<p className="muted">Последняя заявка: <b>{myApplication.status==="pending"?"На рассмотрении":"Одобрена"}</b>{myApplication.decision_reason?" · "+myApplication.decision_reason:""}</p>
         :canApply?<form className="hub-form" onSubmit={submitApplication}>
           <p className="muted">Критерии приглашения выполнены: 10+ отзывов со средней оценкой 5.0. Заявку рассматривает только основатель.</p>
           <div className="hub-form-grid"><label>Имя<input required maxLength="60" value={application.first_name} onChange={e=>setApplication(v=>({...v,first_name:e.target.value}))}/></label><label>Фамилия<input required maxLength="60" value={application.last_name} onChange={e=>setApplication(v=>({...v,last_name:e.target.value}))}/></label><label>Возраст (18+)<input required type="number" min="18" max="100" value={application.age} onChange={e=>setApplication(v=>({...v,age:e.target.value}))}/></label><label>Специальность<input required maxLength="100" value={application.specialty} onChange={e=>setApplication(v=>({...v,specialty:e.target.value}))}/></label></div>
@@ -182,8 +185,8 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     {tab==="calendar"&&<section className="hub-section"><h2>Мои занятия</h2><p className="muted">Запросы на занятия, подтверждённые встречи и история обучения.</p><div className="lesson-list">{lessons.map(l=><article className="panel lesson-card" key={l.id}><div><small>{l.teacher_id===userId?"Ты — учитель":"Ты — ученик"}</small><h3>{l.title}</h3><p>{l.details}</p><b>{dateLabel(l.starts_at)} · {l.duration_minutes} минут</b><span className={"lesson-status "+l.status}>{({requested:"Ожидает подтверждения",confirmed:"Подтверждено",completed:"Завершено",cancelled:"Отменено"})[l.status]}</span></div><div className="lesson-actions">
         {l.teacher_id===userId&&l.status==="requested"&&<button className="primary" disabled={busy} onClick={()=>updateLesson(l,"confirmed")}>Подтвердить</button>}
         {l.teacher_id===userId&&l.status==="confirmed"&&<button className="primary" disabled={busy} onClick={()=>updateLesson(l,"completed")}>Завершить</button>}
-        {l.learner_id===userId&&l.status==="completed"&&!l.reviewed&&<button className="secondary" onClick={()=>setReviewing(l)}><Star/> Оценить</button>}
-        {(l.status==="requested"||l.status==="confirmed")&&<button className="secondary" disabled={busy} onClick={()=>updateLesson(l,"cancelled")}>Отменить</button>}
+        {l.learner_id===userId&&l.status==="completed"&&!reviewedLessonIds.includes(l.id)&&<button className="secondary" onClick={()=>setReviewing(l)}><Star/> Оценить</button>}
+        {reviewedLessonIds.includes(l.id)&&<span className="lesson-status completed">Отзыв оставлен</span>}{(l.status==="requested"||l.status==="confirmed")&&<button className="secondary" disabled={busy} onClick={()=>updateLesson(l,"cancelled")}>Отменить</button>}
       </div></article>)}</div>{!lessons.length&&<div className="empty">Занятий пока нет. Выбери учителя в каталоге.</div>}</section>}
 
     {tab==="academy"&&<section className="hub-section"><div className="hub-intro"><div><h2>Umlivo Academy</h2><p>Подборка полезных материалов для самостоятельного обучения.</p></div><BookOpen/></div><div className="academy-grid">{resources.map(r=><article className="panel academy-card" key={r.id}><span>{r.category}</span><h3>{r.title}</h3><p>{r.description}</p><a href={r.resource_url} target="_blank" rel="noreferrer">Открыть материал ↗</a></article>)}</div>{!resources.length&&<div className="empty">Материалы скоро появятся.</div>}
