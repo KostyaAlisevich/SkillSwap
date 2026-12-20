@@ -1,4 +1,4 @@
--- SkillSwap 15: synchronized timer pause/resume controls.
+-- Umlivo: synchronized timer pause/resume controls.
 -- Run this file once in Supabase SQL Editor. It does not reset active timers.
 
 alter table public.requests
