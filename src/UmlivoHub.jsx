@@ -70,6 +70,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       })
       .on("postgres_changes",{event:"UPDATE",schema:"public",table:"teacher_lessons"},()=>load())
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_reviews"},()=>load())
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"request_reviews",filter:"recipient_id=eq."+userId},()=>load())
       .subscribe();
     return()=>{supabase.removeChannel(channel)};
   },[userId,isFounder]);
