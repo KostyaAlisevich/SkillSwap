@@ -64,7 +64,7 @@ async function loadCourseOutline(data) {
   if (moduleIds.length) {
     const result = await client()
       .from("course_lessons")
-      .select("id,module_id,title,lesson_type,duration_minutes,sort_order,is_preview")
+      .select("id,module_id,title,lesson_type,content,video_url,duration_minutes,sort_order,is_preview")
       .in("module_id", moduleIds)
       .order("sort_order", { ascending: true });
     if (result.error) throw result.error;
@@ -151,4 +151,79 @@ export async function completeCourseLesson(lessonId) {
   });
   if (error) throw error;
   return data;
+}
+
+
+export async function createCourseModule(courseId, input) {
+  const title = String(input?.title || "").trim();
+  if (!courseId || !title) throw new Error("Укажи название раздела.");
+  const { data, error } = await client()
+    .from("course_modules")
+    .insert({
+      course_id: courseId,
+      title,
+      description: String(input?.description || "").trim(),
+      sort_order: Number(input?.sort_order || 0)
+    })
+    .select("id,course_id,title,description,sort_order")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function createCourseLesson(moduleId, input) {
+  const title = String(input?.title || "").trim();
+  if (!moduleId || !title) throw new Error("Укажи название урока.");
+  const lessonType = input?.lesson_type || "text";
+  if (!["text", "video", "resource", "practice"].includes(lessonType)) {
+    throw new Error("Неизвестный тип урока.");
+  }
+  const { data, error } = await client()
+    .from("course_lessons")
+    .insert({
+      module_id: moduleId,
+      title,
+      lesson_type: lessonType,
+      content: String(input?.content || ""),
+      video_url: input?.video_url ? String(input.video_url).trim() : null,
+      duration_minutes: Math.min(Math.max(Number(input?.duration_minutes || 0), 0), 600),
+      sort_order: Number(input?.sort_order || 0),
+      is_preview: Boolean(input?.is_preview)
+    })
+    .select("id,module_id,title,lesson_type,content,video_url,duration_minutes,sort_order,is_preview")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function getCourseLearningState(courseId) {
+  const { data: enrollment, error: enrollmentError } = await client()
+    .from("course_enrollments")
+    .select("id,status")
+    .eq("course_id", courseId)
+    .maybeSingle();
+  if (enrollmentError) throw enrollmentError;
+  const { data: modules, error: moduleError } = await client()
+    .from("course_modules")
+    .select("id")
+    .eq("course_id", courseId);
+  if (moduleError) throw moduleError;
+  const moduleIds = (modules || []).map((item) => item.id);
+  if (!moduleIds.length) return { isEnrolled: Boolean(enrollment), completedLessonIds: [] };
+  const { data: lessons, error: lessonError } = await client()
+    .from("course_lessons")
+    .select("id")
+    .in("module_id", moduleIds);
+  if (lessonError) throw lessonError;
+  const lessonIds = (lessons || []).map((item) => item.id);
+  if (!lessonIds.length) return { isEnrolled: Boolean(enrollment), completedLessonIds: [] };
+  const { data: progress, error: progressError } = await client()
+    .from("course_lesson_progress")
+    .select("lesson_id")
+    .in("lesson_id", lessonIds);
+  if (progressError) throw progressError;
+  return {
+    isEnrolled: Boolean(enrollment && ["active", "completed"].includes(enrollment.status)),
+    completedLessonIds: (progress || []).map((item) => item.lesson_id)
+  };
 }
