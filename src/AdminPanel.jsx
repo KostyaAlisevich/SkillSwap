@@ -16,7 +16,7 @@ export default function AdminPanel({ onToast }) {
   const load=async()=>{
     setBusy(true);
     try{
-      const access=await supabase.rpc("is_skill_swap_admin");
+      const access=await supabase.rpc("is_umlivo_admin");
       if(access.error)throw access.error;
       setAllowed(Boolean(access.data));
       if(!access.data)return;
