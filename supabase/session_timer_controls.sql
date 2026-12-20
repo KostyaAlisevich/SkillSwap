@@ -32,7 +32,8 @@ begin
     and status = 'in_progress'
     and auth.uid() in (owner_id, helper_id)
     and session_paused_at is null
-    and session_ends_at is not null;
+    and session_ends_at is not null
+    and session_ends_at > now();
 
   if not found then
     raise exception 'Таймер уже остановлен или сессия недоступна';
