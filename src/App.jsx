@@ -13,6 +13,7 @@ export default function App(){
  const [authName,setAuthName]=useState("");
  const [authBusy,setAuthBusy]=useState(false);
  const [authMessage,setAuthMessage]=useState("");
+ const [resetBusy,setResetBusy]=useState(false);
  const [balance,setBalance]=useState(2);
  const [requests,setRequests]=useState([]);
  const [name,setName]=useState("Участник SkillSwap");
@@ -71,6 +72,8 @@ export default function App(){
   });
   return()=>{alive=false;subscription.unsubscribe()};
  },[]);
+ const friendlyAuthError=error=>{const message=(error?.message||"").toLowerCase();if(message.includes("invalid login credentials"))return "Неверная электронная почта или пароль. Проверь данные или воспользуйся восстановлением пароля.";if(message.includes("email not confirmed"))return "Почта ещё не подтверждена. Открой письмо от Supabase и перейди по ссылке подтверждения.";if(message.includes("user already registered"))return "Этот адрес уже зарегистрирован. Переключись на вход в аккаунт.";if(message.includes("failed to fetch")||message.includes("fetch"))return "Не удалось связаться с Supabase. Проверь интернет и настройки проекта.";if(message.includes("rate limit"))return "Слишком много попыток. Подожди немного и попробуй снова.";return error?.message||"Не удалось выполнить запрос."};
+ const sendPasswordReset=async()=>{setAuthMessage("");if(!email.trim()){setAuthMessage("Сначала введи электронную почту, на которую зарегистрирован аккаунт.");return}setResetBusy(true);try{if(!supabase)throw new Error("Нет настроек Supabase. Проверь переменные окружения Vercel.");const {error}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:window.location.origin});if(error)throw error;setAuthMessage("Если аккаунт с таким адресом существует, письмо для восстановления отправлено. Проверь входящие и папку «Спам».")}catch(error){setAuthMessage(friendlyAuthError(error))}finally{setResetBusy(false)}};
  const submitAuth=async e=>{
   e.preventDefault();setAuthBusy(true);setAuthMessage("");
   try{
@@ -84,7 +87,7 @@ export default function App(){
     const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
     if(error)throw error;
    }
-  }catch(error){setAuthMessage(error.message||"Не удалось выполнить запрос.")}
+  }catch(error){setAuthMessage(friendlyAuthError(error))}
   finally{setAuthBusy(false)}
  };
  useEffect(()=>{
@@ -114,7 +117,7 @@ export default function App(){
  const addTag=(type,value)=>{const v=value.trim();if(!v)return;const setter=type==="offer"?setOffers:setWants;setter(xs=>xs.includes(v)?xs:[...xs,v])};
  const time=String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
  return <div className="app">
-  {!userId&&!loading?<main className="auth-screen"><section className="auth-card"><div className="auth-logo"><HeartHandshake/></div><small>SKILLSWAP 15</small><h1>{authMode==="signup"?"Создать аккаунт":"С возвращением"}</h1><p>{authMode==="signup"?"Зарегистрируйся, чтобы обмениваться знаниями и находить помощь.":"Войди в свой аккаунт SkillSwap."}</p><form onSubmit={submitAuth}>{authMode==="signup"&&<label>Как тебя зовут<input value={authName} onChange={e=>setAuthName(e.target.value)} maxLength="30" placeholder="Имя" required/></label>}<label>Электронная почта<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" required/></label><label>Пароль<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Минимум 6 символов" minLength="6" autoComplete={authMode==="signup"?"new-password":"current-password"} required/></label><button className="primary auth-submit" disabled={authBusy}>{authBusy?"Подождите…":authMode==="signup"?"Зарегистрироваться":"Войти"}</button></form>{authMessage&&<div className="auth-message">{authMessage}</div>}<button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"login":"signup");setAuthMessage("")}}>{authMode==="signup"?"Уже есть аккаунт? Войти":"Нет аккаунта? Зарегистрироваться"}</button></section></main>:null}
+  {!userId&&!loading?<main className="auth-screen"><section className="auth-card"><div className="auth-logo"><HeartHandshake/></div><small>SKILLSWAP 15</small><h1>{authMode==="signup"?"Создать аккаунт":"С возвращением"}</h1><p>{authMode==="signup"?"Зарегистрируйся, чтобы обмениваться знаниями и находить помощь.":"Войди в свой аккаунт SkillSwap."}</p><form onSubmit={submitAuth}>{authMode==="signup"&&<label>Как тебя зовут<input value={authName} onChange={e=>setAuthName(e.target.value)} maxLength="30" placeholder="Имя" required/></label>}<label>Электронная почта<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" required/></label><label>Пароль<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Минимум 6 символов" minLength="6" autoComplete={authMode==="signup"?"new-password":"current-password"} required/></label><button className="primary auth-submit" disabled={authBusy}>{authBusy?"Подождите…":authMode==="signup"?"Зарегистрироваться":"Войти"}</button></form>{authMode==="login"&&<button type="button" className="forgot-password" onClick={sendPasswordReset} disabled={resetBusy}>{resetBusy?"Отправляем письмо…":"Забыли пароль?"}</button>}{authMessage&&<div className="auth-message">{authMessage}</div>}<button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"login":"signup");setAuthMessage("")}}>{authMode==="signup"?"Уже есть аккаунт? Войти":"Нет аккаунта? Зарегистрироваться"}</button></section></main>:null}
   {userId&&<>
   <header className="topbar"><button className="brand" onClick={()=>setPage("feed")}><span className="brand-icon"><HeartHandshake/></span>SkillSwap <b>15</b></button><nav><button className={page==="feed"?"active":""} onClick={()=>setPage("feed")}><Compass/>Лента</button><button className={page==="profile"?"active":""} onClick={()=>setPage("profile")}><UserRound/>Профиль</button></nav><div className="top-right"><span className="coins"><Coins/> <b>{balance}</b> коинов</span><button type="button" className={"profile-trigger "+(page==="profile"?"is-active":"")} onClick={(event)=>{event.preventDefault();event.stopPropagation();setPage("profile");window.scrollTo({top:0,behavior:"smooth"});}} aria-label="Открыть профиль"><Avatar letter={name[0]||"Я"} src={avatarUrl}/><span className="profile-trigger-label">Профиль</span></button><button type="button" className={"icon-button "+(page==="settings"?"is-active":"")} onClick={(event)=>{event.preventDefault();event.stopPropagation();setPage("settings");window.scrollTo({top:0,behavior:"smooth"});}} aria-label="Настройки"><Settings/></button></div></header>
   <div className="mobile-bottom-nav">
