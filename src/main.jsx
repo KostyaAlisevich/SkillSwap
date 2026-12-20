@@ -22,6 +22,7 @@ class AppErrorBoundary extends React.Component {
             <h1 style={{fontSize:22}}>Не удалось открыть Umlivo</h1>
             <p style={{fontSize:14,lineHeight:1.6,color:"#63758a"}}>Приложение обнаружило ошибку при запуске. Отправь этот текст разработчику:</p>
             <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:12,background:"#f3f6fa",padding:12,borderRadius:10}}>{String(this.state.error?.message || this.state.error)}</pre>
+            <p style={{fontSize:14,lineHeight:1.6,color:"#63758a",margin:"0 0 16px"}}>Если ошибка повторяется, напиши разработчику: <a href="mailto:alisevickonstantin@gmail.com" style={{color:"#287ee8",fontWeight:700}}>alisevickonstantin@gmail.com</a></p>
             <button onClick={() => window.location.reload()} style={{border:0,borderRadius:9,padding:"12px 16px",background:"#287ee8",color:"#fff",fontWeight:700}}>Перезагрузить</button>
           </section>
         </main>
