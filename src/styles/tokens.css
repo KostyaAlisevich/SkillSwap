@@ -1,0 +1,43 @@
+/* Umlivo 3.0 design tokens — purple learning platform.
+   Imported after the legacy stylesheet so new feature modules can use these tokens.
+   Legacy pages are migrated incrementally; avoid broad visual regressions. */
+:root {
+  color-scheme: light;
+  --umlivo-primary: #7357E8;
+  --umlivo-primary-hover: #6042D8;
+  --umlivo-primary-soft: #F0ECFF;
+  --umlivo-primary-border: #D8CEFF;
+  --umlivo-accent: #A78BFA;
+  --umlivo-bg: #F8F7FC;
+  --umlivo-surface: #FFFFFF;
+  --umlivo-surface-muted: #F3F1F9;
+  --umlivo-text: #25213A;
+  --umlivo-text-muted: #817B96;
+  --umlivo-border: #E9E5F2;
+  --umlivo-success: #16865D;
+  --umlivo-warning: #B7791F;
+  --umlivo-danger: #C24155;
+  --umlivo-radius-sm: 8px;
+  --umlivo-radius-md: 14px;
+  --umlivo-radius-lg: 22px;
+  --umlivo-shadow-card: 0 8px 28px rgba(48, 34, 96, .07);
+
+  /* Compatibility aliases used by legacy styles while they are migrated. */
+  --blue: var(--umlivo-primary);
+  --line: var(--umlivo-border);
+  --muted: var(--umlivo-text-muted);
+}
+
+html {
+  background: var(--umlivo-bg);
+}
+
+body {
+  color: var(--umlivo-text);
+  background: var(--umlivo-bg);
+}
+
+:focus-visible {
+  outline: 3px solid rgba(115, 87, 232, .32);
+  outline-offset: 2px;
+}
