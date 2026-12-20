@@ -7,7 +7,7 @@ const date = value => value ? new Date(value).toLocaleString("ru-RU") : "—";
 
 export default function AdminPanel({ onToast }) {
   const [allowed,setAllowed]=useState(null),[users,setUsers]=useState([]),[requests,setRequests]=useState([]);
-  const [settings,setSettings]=useState({app_name:"SkillSwap 15",description:"Обмен знаниями за 15 минут",registration_enabled:true,maintenance_mode:false});
+  const [settings,setSettings]=useState({app_name:"Umlivo",description:"Обменивайся навыками, помогай другим и развивайся вместе.",registration_enabled:true,maintenance_mode:false});
   const [stats,setStats]=useState({}),[logs,setLogs]=useState([]),[query,setQuery]=useState("");
   const [busy,setBusy]=useState(false),[tab,setTab]=useState("overview");
   const [coinAmounts,setCoinAmounts]=useState({}),[coinReasons,setCoinReasons]=useState({}),[profileEdits,setProfileEdits]=useState({});
@@ -70,7 +70,7 @@ export default function AdminPanel({ onToast }) {
   if(!allowed)return <main className="container"><section className="panel"><h2>Доступ запрещён</h2><p className="muted">Этот раздел доступен только администратору.</p></section></main>;
   const nav=[["overview",LayoutDashboard,"Обзор"],["users",Users,"Пользователи"],["requests",ClipboardList,"Задания"],["logs",History,"Журнал действий"],["settings",Settings,"Настройки"]];
   return <main className="container admin-page">
-    <div className="page-title admin-title"><small>СИСТЕМНОЕ УПРАВЛЕНИЕ</small><h1><ShieldCheck/> Панель администратора</h1><p>Управление SkillSwap 15, пользователями, заданиями и балансами.</p></div>
+    <div className="page-title admin-title"><small>СИСТЕМНОЕ УПРАВЛЕНИЕ</small><h1><ShieldCheck/> Панель администратора</h1><p>Управление Umlivo, пользователями, заданиями и балансами.</p></div>
     <div className="admin-tabs">{nav.map(([id,Icon,label])=><button key={id} className={tab===id?"active":""} onClick={()=>{setTab(id);setQuery("")}}><Icon/>{label}</button>)}<button className="admin-refresh" onClick={load} disabled={busy}><RefreshCw/> Обновить</button></div>
     {tab==="overview"&&<><div className="admin-stats">
       <article><Users/><b>{stats.users??users.length}</b><small>Пользователей</small></article>
