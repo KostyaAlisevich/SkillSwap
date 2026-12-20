@@ -25,3 +25,5 @@
  .container{padding-bottom:105px}
  .mobile-add{bottom:88px}
 }
+
+.forgot-password{display:block;margin:12px 0 0 auto;border:0;background:transparent;color:#287ee8;font-size:11px;font-weight:800;padding:5px 0}.forgot-password:disabled{opacity:.55;cursor:wait}.auth-message{overflow-wrap:anywhere}
