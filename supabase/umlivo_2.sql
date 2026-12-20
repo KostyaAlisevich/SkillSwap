@@ -304,15 +304,23 @@ create or replace function public.umlivo_schedule_teacher_lesson(
   p_teacher_id uuid,p_title text,p_details text,p_starts_at timestamptz,p_duration integer default 30,p_guardian_ack boolean default false
 ) returns uuid language plpgsql security definer set search_path = ''
 as $$
-declare v_id uuid;
+declare v_id uuid; v_duration integer;
 begin
   if auth.uid() is null then raise exception 'Необходимо войти в аккаунт'; end if;
   if not coalesce(p_guardian_ack,false) then raise exception 'Подтверди правила безопасного обучения'; end if;
   if p_teacher_id=auth.uid() then raise exception 'Нельзя записаться на собственное занятие'; end if;
   if not exists(select 1 from public.teachers where user_id=p_teacher_id and is_listed) then raise exception 'Учитель не найден'; end if;
   if p_starts_at < now() or p_starts_at > now()+interval '90 days' then raise exception 'Выбери дату в ближайшие 90 дней'; end if;
+  v_duration:=greatest(15,least(coalesce(p_duration,30),180));
+  if exists(select 1 from public.teacher_lessons l
+    where l.status in ('requested','confirmed')
+      and (l.teacher_id in (p_teacher_id,auth.uid()) or l.learner_id in (p_teacher_id,auth.uid()))
+      and l.starts_at < p_starts_at + make_interval(mins=>v_duration)
+      and l.starts_at + make_interval(mins=>l.duration_minutes) > p_starts_at) then
+    raise exception 'На это время уже есть другое занятие. Выбери другой слот.';
+  end if;
   insert into public.teacher_lessons(teacher_id,learner_id,title,details,starts_at,duration_minutes,guardian_acknowledged)
-  values(p_teacher_id,auth.uid(),trim(p_title),left(coalesce(p_details,''),1000),p_starts_at,greatest(15,least(coalesce(p_duration,30),180)),true)
+  values(p_teacher_id,auth.uid(),trim(p_title),left(coalesce(p_details,''),1000),p_starts_at,v_duration,true)
   returning id into v_id;
   insert into public.notifications(user_id,actor_id,type,title,body,entity_id)
   values(p_teacher_id,auth.uid(),'lesson_request','Новая заявка на занятие',trim(p_title),v_id);
@@ -327,8 +335,9 @@ begin
   if p_status not in ('confirmed','completed','cancelled') then raise exception 'Недопустимый статус занятия'; end if;
   select * into l from public.teacher_lessons where id=p_lesson_id for update;
   if not found or auth.uid() not in (l.teacher_id,l.learner_id) then raise exception 'Занятие недоступно'; end if;
-  if p_status='confirmed' and auth.uid()<>l.teacher_id then raise exception 'Подтвердить занятие может только учитель'; end if;
+  if p_status='confirmed' and (auth.uid()<>l.teacher_id or l.status<>'requested') then raise exception 'Подтвердить новое занятие может только учитель'; end if;
   if p_status='completed' and (auth.uid()<>l.teacher_id or l.status<>'confirmed') then raise exception 'Завершить занятие может только учитель после подтверждения'; end if;
+  if p_status='cancelled' and l.status not in ('requested','confirmed') then raise exception 'Завершённое занятие нельзя отменить'; end if;
   update public.teacher_lessons set status=p_status,completed_at=case when p_status='completed' then now() else completed_at end where id=p_lesson_id;
   insert into public.notifications(user_id,actor_id,type,title,body,entity_id)
   values(case when auth.uid()=l.teacher_id then l.learner_id else l.teacher_id end,auth.uid(),'lesson_update',
