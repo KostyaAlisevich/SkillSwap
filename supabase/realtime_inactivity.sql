@@ -1,4 +1,4 @@
--- SkillSwap 15: near-real-time inactivity closure and 0.5 coin reward
+-- Umlivo: near-real-time inactivity closure and 0.5 coin reward
 -- Run after the existing session timer and request chat migrations.
 
 ALTER TABLE public.profiles
@@ -172,13 +172,13 @@ DO $$
 DECLARE
   j record;
 BEGIN
-  FOR j IN SELECT jobid FROM cron.job WHERE jobname = 'skillswap-inactivity-check'
+  FOR j IN SELECT jobid FROM cron.job WHERE jobname = 'umlivo-inactivity-check'
   LOOP
     PERFORM cron.unschedule(j.jobid);
   END LOOP;
 
   PERFORM cron.schedule(
-    'skillswap-inactivity-check',
+    'umlivo-inactivity-check',
     '* * * * *',
     'SELECT public.close_inactive_help_sessions();'
   );
