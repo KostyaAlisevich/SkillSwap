@@ -1,0 +1,199 @@
+-- SkillSwap 15: secure administrator tools
+-- Run once in Supabase SQL Editor after the existing SkillSwap migrations.
+
+alter table public.profiles
+  add column if not exists is_admin boolean not null default false;
+
+-- Promote the requested account now if it already exists.
+update public.profiles p
+set is_admin = true
+from auth.users u
+where u.id = p.user_id
+  and lower(u.email) = lower('alisevickonstantin@gmail.com');
+
+-- Automatically promote this email if the account is registered later.
+create or replace function public.handle_new_skill_swap_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (user_id, display_name, coins, is_admin)
+  values (
+    new.id,
+    coalesce(nullif(trim(new.raw_user_meta_data->>'display_name'), ''), 'Участник SkillSwap'),
+    2,
+    lower(coalesce(new.email, '')) = lower('alisevickonstantin@gmail.com')
+  )
+  on conflict (user_id) do update
+    set is_admin = public.profiles.is_admin or excluded.is_admin;
+  return new;
+end;
+$$;
+
+create or replace function public.is_skill_swap_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.profiles
+    where user_id = auth.uid() and is_admin = true
+  );
+$$;
+
+revoke all on function public.is_skill_swap_admin() from public, anon;
+grant execute on function public.is_skill_swap_admin() to authenticated;
+
+-- Admin-only user directory. Email is read from auth.users, not editable by this RPC.
+create or replace function public.admin_list_users()
+returns table (
+  user_id uuid,
+  email text,
+  display_name text,
+  coins integer,
+  created_at timestamptz,
+  bio text,
+  skills_offered text[],
+  skills_wanted text[],
+  avatar_url text,
+  profile_public boolean
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_skill_swap_admin() then
+    raise exception 'Недостаточно прав администратора';
+  end if;
+
+  return query
+  select p.user_id, u.email::text, p.display_name, p.coins, u.created_at,
+         coalesce(p.bio, ''), coalesce(p.skills_offered, '{}'),
+         coalesce(p.skills_wanted, '{}'), p.avatar_url, coalesce(p.profile_public, true)
+  from public.profiles p
+  left join auth.users u on u.id = p.user_id
+  order by u.created_at desc nulls last;
+end;
+$$;
+
+create table if not exists public.admin_coin_transactions (
+  id bigint generated always as identity primary key,
+  actor_id uuid not null references auth.users(id),
+  target_user_id uuid not null references auth.users(id),
+  amount integer not null check (amount <> 0),
+  reason text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.admin_coin_transactions enable row level security;
+
+create or replace function public.admin_adjust_coins(
+  p_user_id uuid,
+  p_amount integer,
+  p_reason text
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_balance integer;
+begin
+  if not public.is_skill_swap_admin() then
+    raise exception 'Недостаточно прав администратора';
+  end if;
+  if p_user_id is null or p_amount is null or p_amount = 0 then
+    raise exception 'Укажи ненулевое целое количество коинов';
+  end if;
+  if nullif(trim(coalesce(p_reason, '')), '') is null then
+    raise exception 'Укажи причину изменения баланса';
+  end if;
+
+  update public.profiles
+  set coins = coins + p_amount
+  where user_id = p_user_id and coins + p_amount >= 0
+  returning coins into v_balance;
+
+  if not found then
+    raise exception 'Пользователь не найден или баланс не может быть отрицательным';
+  end if;
+
+  insert into public.admin_coin_transactions(actor_id, target_user_id, amount, reason)
+  values (auth.uid(), p_user_id, p_amount, left(trim(p_reason), 160));
+
+  return v_balance;
+end;
+$$;
+
+create table if not exists public.app_settings (
+  id boolean primary key default true check (id = true),
+  app_name text not null default 'SkillSwap 15',
+  description text not null default 'Обмен знаниями за 15 минут',
+  registration_enabled boolean not null default true,
+  maintenance_mode boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+insert into public.app_settings(id) values (true) on conflict (id) do nothing;
+alter table public.app_settings enable row level security;
+
+create or replace function public.admin_get_settings()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_settings public.app_settings;
+begin
+  if not public.is_skill_swap_admin() then
+    raise exception 'Недостаточно прав администратора';
+  end if;
+  select * into v_settings from public.app_settings where id = true;
+  return to_jsonb(v_settings);
+end;
+$$;
+
+create or replace function public.admin_update_settings(
+  p_app_name text,
+  p_description text,
+  p_registration_enabled boolean,
+  p_maintenance_mode boolean
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_skill_swap_admin() then
+    raise exception 'Недостаточно прав администратора';
+  end if;
+  insert into public.app_settings(id, app_name, description, registration_enabled, maintenance_mode, updated_at)
+  values (true, left(trim(coalesce(p_app_name, 'SkillSwap 15')), 60),
+          left(trim(coalesce(p_description, '')), 240),
+          coalesce(p_registration_enabled, true), coalesce(p_maintenance_mode, false), now())
+  on conflict (id) do update set
+    app_name = excluded.app_name,
+    description = excluded.description,
+    registration_enabled = excluded.registration_enabled,
+    maintenance_mode = excluded.maintenance_mode,
+    updated_at = now();
+end;
+$$;
+
+revoke all on function public.admin_list_users() from public, anon;
+revoke all on function public.admin_adjust_coins(uuid, integer, text) from public, anon;
+revoke all on function public.admin_get_settings() from public, anon;
+revoke all on function public.admin_update_settings(text, text, boolean, boolean) from public, anon;
+grant execute on function public.admin_list_users() to authenticated;
+grant execute on function public.admin_adjust_coins(uuid, integer, text) to authenticated;
+grant execute on function public.admin_get_settings() to authenticated;
+grant execute on function public.admin_update_settings(text, text, boolean, boolean) to authenticated;
+
+-- Keep admin-only tables inaccessible through direct client queries.
+revoke all on public.admin_coin_transactions from anon, authenticated;
+revoke all on public.app_settings from anon, authenticated;
