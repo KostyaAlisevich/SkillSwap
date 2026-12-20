@@ -234,3 +234,15 @@
 .profile-reviews article b{font-size:11px;color:#bd8b2e}
 .profile-reviews article p{font-size:11px;line-height:1.5;color:#536b83;margin:6px 0}
 .profile-reviews article small{font-size:9px;color:var(--muted)}
+
+/* Accessibility, motion and mobile safe-area polish */
+.app{overflow-x:clip}
+button,.panel,.request,.teacher-card,.academy-card{transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #287ee844;outline-offset:2px}
+.teacher-card:hover,.academy-card:hover{transform:translateY(-2px);box-shadow:0 12px 30px #21466b12}
+.profile-main input[type=file]{font-size:10px;padding:9px;background:#f7faff;border:1px dashed #bfd2e8;border-radius:9px}
+.blocked-user{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.blocked-user code{font-size:9px;overflow-wrap:anywhere;color:var(--muted)}
+.blocked-user button{font-size:10px;padding:7px 9px}
+@media(max-width:760px){.container{padding-bottom:105px}.hub-section{padding-bottom:10px}.blocked-user{align-items:flex-start;flex-direction:column}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
