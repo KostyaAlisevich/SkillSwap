@@ -291,18 +291,20 @@ as $$
   order by count(r.lesson_id) desc, avg(r.rating) desc nulls last, p.display_name;
 $$;
 
+drop function if exists public.umlivo_schedule_teacher_lesson(uuid,text,text,timestamptz,integer);
 create or replace function public.umlivo_schedule_teacher_lesson(
-  p_teacher_id uuid,p_title text,p_details text,p_starts_at timestamptz,p_duration integer default 30
+  p_teacher_id uuid,p_title text,p_details text,p_starts_at timestamptz,p_duration integer default 30,p_guardian_ack boolean default false
 ) returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare v_id uuid;
 begin
   if auth.uid() is null then raise exception 'Необходимо войти в аккаунт'; end if;
+  if not coalesce(p_guardian_ack,false) then raise exception 'Подтверди правила безопасного обучения'; end if;
   if p_teacher_id=auth.uid() then raise exception 'Нельзя записаться на собственное занятие'; end if;
   if not exists(select 1 from public.teachers where user_id=p_teacher_id and is_listed) then raise exception 'Учитель не найден'; end if;
   if p_starts_at < now() or p_starts_at > now()+interval '90 days' then raise exception 'Выбери дату в ближайшие 90 дней'; end if;
-  insert into public.teacher_lessons(teacher_id,learner_id,title,details,starts_at,duration_minutes)
-  values(p_teacher_id,auth.uid(),trim(p_title),left(coalesce(p_details,''),1000),p_starts_at,greatest(15,least(coalesce(p_duration,30),180)))
+  insert into public.teacher_lessons(teacher_id,learner_id,title,details,starts_at,duration_minutes,guardian_acknowledged)
+  values(p_teacher_id,auth.uid(),trim(p_title),left(coalesce(p_details,''),1000),p_starts_at,greatest(15,least(coalesce(p_duration,30),180)),true)
   returning id into v_id;
   insert into public.notifications(user_id,actor_id,type,title,body,entity_id)
   values(p_teacher_id,auth.uid(),'lesson_request','Новая заявка на занятие',trim(p_title),v_id);
@@ -635,7 +637,7 @@ revoke all on function public.umlivo_is_founder() from public, anon;
 revoke all on function public.umlivo_apply_teacher(text,text,integer,text,text,text,text,text) from public, anon;
 revoke all on function public.umlivo_founder_decide_teacher(uuid,boolean,text) from public, anon;
 revoke all on function public.umlivo_teacher_directory() from public, anon;
-revoke all on function public.umlivo_schedule_teacher_lesson(uuid,text,text,timestamptz,integer) from public, anon;
+revoke all on function public.umlivo_schedule_teacher_lesson(uuid,text,text,timestamptz,integer,boolean) from public, anon;
 revoke all on function public.umlivo_update_teacher_lesson(uuid,text) from public, anon;
 revoke all on function public.umlivo_review_teacher_lesson(uuid,integer,text) from public, anon;
 revoke all on function public.umlivo_follow_user(uuid,boolean) from public, anon;
@@ -653,7 +655,7 @@ grant execute on function public.umlivo_is_founder() to authenticated;
 grant execute on function public.umlivo_apply_teacher(text,text,integer,text,text,text,text,text) to authenticated;
 grant execute on function public.umlivo_founder_decide_teacher(uuid,boolean,text) to authenticated;
 grant execute on function public.umlivo_teacher_directory() to authenticated;
-grant execute on function public.umlivo_schedule_teacher_lesson(uuid,text,text,timestamptz,integer) to authenticated;
+grant execute on function public.umlivo_schedule_teacher_lesson(uuid,text,text,timestamptz,integer,boolean) to authenticated;
 grant execute on function public.umlivo_update_teacher_lesson(uuid,text) to authenticated;
 grant execute on function public.umlivo_review_teacher_lesson(uuid,integer,text) to authenticated;
 grant execute on function public.umlivo_follow_user(uuid,boolean) to authenticated;
