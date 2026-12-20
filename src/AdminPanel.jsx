@@ -97,7 +97,7 @@ export default function AdminPanel({ onToast }) {
     <div className="page-title admin-title"><small>СИСТЕМНОЕ УПРАВЛЕНИЕ</small><h1><ShieldCheck/> Панель администратора</h1><p>Управление участниками, Time Coins и параметрами приложения.</p></div>
     <div className="admin-stats">
       <article><Users/><b>{users.length}</b><small>Пользователей</small></article>
-      <article><Coins/><b>{users.reduce((sum, user) => sum + Number(user.coins || 0), 0)}</b><small>Коинов на счетах</small></article>
+      <article><Coins/><b>{users.reduce((sum, user) => sum + Number(user.coins || 0), 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 })}</b><small>Коинов на счетах</small></article>
     </div>
     <div className="admin-tabs">
       <button className={tab === "users" ? "active" : ""} onClick={() => setTab("users")}><Users/> Пользователи</button>
@@ -112,7 +112,7 @@ export default function AdminPanel({ onToast }) {
           <div className="admin-user-main">
             <div className="admin-user-avatar">{(user.display_name || user.email || "U")[0].toUpperCase()}</div>
             <div className="admin-user-info"><b>{user.display_name || "Без имени"}</b><span>{user.email || "Email не указан"}</span><small>{user.user_id}</small></div>
-            <div className="admin-user-balance"><Coins/><b>{user.coins}</b></div>
+            <div className="admin-user-balance"><Coins/><b>{Number(user.coins || 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 })}</b></div>
           </div>
           <div className="admin-user-actions">
             <label>Количество коинов<input type="number" step="1" value={coinAmounts[user.user_id] ?? ""} onChange={event => setCoinAmounts(current => ({ ...current, [user.user_id]: event.target.value }))} placeholder="Например, 5 или -2"/></label>
