@@ -1,0 +1,218 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { supabase } from "./lib/supabase.js";
+import { Bell, BookOpen, CalendarDays, GraduationCap, Search, Star, Check, X, Send, ShieldAlert, UserPlus, Clock3, Award, RefreshCw } from "lucide-react";
+
+const dateLabel = value => value ? new Date(value).toLocaleString("ru-RU", { dateStyle:"medium", timeStyle:"short" }) : "—";
+const errorText = error => error?.message || "Не удалось выполнить действие.";
+
+export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged }) {
+  const [tab,setTab]=useState("teachers");
+  const [teachers,setTeachers]=useState([]);
+  const [people,setPeople]=useState([]);
+  const [followedIds,setFollowedIds]=useState([]);
+  const [blockedIds,setBlockedIds]=useState([]);
+  const [applications,setApplications]=useState([]);
+  const [myApplication,setMyApplication]=useState(null);
+  const [myReviews,setMyReviews]=useState([]);
+  const [reviewedLessonIds,setReviewedLessonIds]=useState([]);
+  const [lessons,setLessons]=useState([]);
+  const [notifications,setNotifications]=useState([]);
+  const [resources,setResources]=useState([]);
+  const [query,setQuery]=useState("");
+  const [selectedTeacher,setSelectedTeacher]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [application,setApplication]=useState({first_name:"",last_name:"",age:"",specialty:"",about:"",strengths:"",improvements:"",contact_email:""});
+  const [lessonForm,setLessonForm]=useState({title:"",details:"",starts_at:"",duration_minutes:30,guardian_acknowledged:false});
+  const [reviewing,setReviewing]=useState(null);
+  const [reviewRating,setReviewRating]=useState(5);
+  const [reviewComment,setReviewComment]=useState("");
+  const [academyForm,setAcademyForm]=useState({title:"",description:"",category:"Общее",resource_url:""});
+  const [reportForm,setReportForm]=useState({reported_user_id:"",reason:""});
+  const [rejectReasons,setRejectReasons]=useState({});
+
+  const load=async()=>{
+    setBusy(true);
+    const jobs=[
+      supabase.rpc("umlivo_teacher_directory"),
+      supabase.from("teacher_applications").select("*").eq("user_id",userId).order("created_at",{ascending:false}).limit(1),
+      supabase.from("teacher_lesson_reviews").select("rating").eq("teacher_id",userId),
+      supabase.from("teacher_lessons").select("*").or("teacher_id.eq."+userId+",learner_id.eq."+userId).order("starts_at",{ascending:true}),
+      supabase.from("teacher_lesson_reviews").select("lesson_id").eq("learner_id",userId),
+      supabase.from("notifications").select("*").eq("user_id",userId).order("created_at",{ascending:false}).limit(40),
+      supabase.from("academy_resources").select("*").eq("is_published",true).order("created_at",{ascending:false}),
+      supabase.from("profiles").select("user_id,display_name,skills_offered,avatar_url,level,xp").eq("profile_public",true).limit(100),
+      supabase.from("user_follows").select("followed_id").eq("follower_id",userId),
+      supabase.from("user_blocks").select("blocked_id").eq("blocker_id",userId)
+    ];
+    if(isFounder)jobs.push(supabase.from("teacher_applications").select("*").eq("status","pending").order("created_at",{ascending:true}));
+    const results=await Promise.all(jobs);
+    const [directory,ownApp,reviews,lessonRows,learnerReviews,notes,academy,profiles,follows,blocks,founderApps]=results;
+    const failed=results.find(x=>x.error);
+    if(failed)onToast?.("Не удалось загрузить раздел: "+errorText(failed.error));
+    setTeachers(directory.data||[]);
+    setMyApplication(ownApp.data?.[0]||null);
+    setMyReviews(reviews.data||[]);
+    setLessons(lessonRows.data||[]);
+    setReviewedLessonIds((learnerReviews.data||[]).map(r=>r.lesson_id));
+    setNotifications(notes.data||[]);
+    setResources(academy.data||[]);
+    setPeople(profiles.data||[]);
+    setFollowedIds((follows.data||[]).map(x=>x.followed_id));
+    setBlockedIds((blocks.data||[]).map(x=>x.blocked_id));
+    if(isFounder)setApplications(founderApps?.data||[]);
+    setBusy(false);
+  };
+  useEffect(()=>{load()},[userId,isFounder]);
+  useEffect(()=>{
+    const channel=supabase.channel("umlivo-hub-"+userId)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+userId},payload=>{
+        setNotifications(old=>[payload.new,...old.filter(n=>n.id!==payload.new.id)]);
+      })
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"teacher_lessons"},()=>load())
+      .subscribe();
+    return()=>{supabase.removeChannel(channel)};
+  },[userId,isFounder]);
+
+  const filteredTeachers=useMemo(()=>teachers.filter(t=>t.user_id!==userId&&!blockedIds.includes(t.user_id)&&[t.display_name,t.specialty,t.about].join(" ").toLowerCase().includes(query.toLowerCase())),[teachers,query,blockedIds,userId]);
+  const filteredPeople=useMemo(()=>people.filter(p=>p.user_id!==userId&&!blockedIds.includes(p.user_id)&&((p.skills_offered||[]).join(" ").toLowerCase().includes(query.toLowerCase())||p.display_name.toLowerCase().includes(query.toLowerCase()))),[people,query,blockedIds,userId]);
+  const toggleFollow=async id=>{const next=!followedIds.includes(id);const {error}=await supabase.rpc("umlivo_follow_user",{p_target:id,p_follow:next});if(error)return onToast?.(errorText(error));setFollowedIds(old=>next?[...old,id]:old.filter(x=>x!==id));};
+  const reviewAverage=useMemo(()=>myReviews.length?myReviews.reduce((n,r)=>n+Number(r.rating),0)/myReviews.length:0,[myReviews]);
+  const canApply=myReviews.length>=10&&reviewAverage===5&&myApplication?.status!=="pending"&&myApplication?.status!=="approved";
+
+  const submitApplication=async e=>{
+    e.preventDefault();
+    if(Number(application.age)<18)return onToast?.("Подать заявку могут только пользователи от 18 лет.");
+    setBusy(true);
+    const {error}=await supabase.rpc("umlivo_apply_teacher",{
+      p_first_name:application.first_name,p_last_name:application.last_name,p_age:Number(application.age),
+      p_specialty:application.specialty,p_about:application.about,p_strengths:application.strengths,
+      p_improvements:application.improvements,p_contact_email:application.contact_email
+    });
+    setBusy(false);
+    if(error)return onToast?.(errorText(error));
+    onToast?.("Заявка отправлена основателю Umlivo.");
+    await load();
+  };
+  const decideApplication=async(app,approve)=>{
+    setBusy(true);
+    const {error}=await supabase.rpc("umlivo_founder_decide_teacher",{
+      p_application_id:app.id,p_approve:approve,p_reason:rejectReasons[app.id]||""
+    });
+    setBusy(false);
+    if(error)return onToast?.(errorText(error));
+    onToast?.(approve?"Заявка одобрена. Статус «Учитель» выдан.":"Заявка отклонена.");
+    await load();
+  };
+  const scheduleLesson=async e=>{
+    e.preventDefault();
+    if(!selectedTeacher)return;
+    setBusy(true);
+    const {error}=await supabase.rpc("umlivo_schedule_teacher_lesson",{
+      p_teacher_id:selectedTeacher.user_id,p_title:lessonForm.title,p_details:lessonForm.details,
+      p_starts_at:new Date(lessonForm.starts_at).toISOString(),p_duration:Number(lessonForm.duration_minutes),p_guardian_ack:lessonForm.guardian_acknowledged
+    });
+    setBusy(false);
+    if(error)return onToast?.(errorText(error));
+    setSelectedTeacher(null);setLessonForm({title:"",details:"",starts_at:"",duration_minutes:30,guardian_acknowledged:false});
+    onToast?.("Запрос на занятие отправлен учителю.");
+    await load();
+  };
+  const updateLesson=async(lesson,status)=>{
+    setBusy(true);
+    const {error}=await supabase.rpc("umlivo_update_teacher_lesson",{p_lesson_id:lesson.id,p_status:status});
+    setBusy(false);
+    if(error)return onToast?.(errorText(error));
+    onToast?.("Статус занятия обновлён.");
+    await load();
+  };
+  const submitReview=async e=>{
+    e.preventDefault();
+    setBusy(true);
+    const {error}=await supabase.rpc("umlivo_review_teacher_lesson",{p_lesson_id:reviewing.id,p_rating:reviewRating,p_comment:reviewComment});
+    setBusy(false);
+    if(error)return onToast?.(errorText(error));
+    setReviewing(null);setReviewComment("");
+    onToast?.(reviewRating>=4?"Отзыв сохранён. Учителю начислено 15 Time Coins.":"Спасибо за честную оценку.");
+    onBalanceChanged?.();await load();
+  };
+  const markRead=async note=>{
+    const {error}=await supabase.rpc("umlivo_mark_notification_read",{p_notification:note.id});
+    if(error)return onToast?.(errorText(error));
+    setNotifications(old=>old.map(n=>n.id===note.id?{...n,is_read:true}:n));
+  };
+  const publishResource=async e=>{
+    e.preventDefault();setBusy(true);
+    const {error}=await supabase.from("academy_resources").insert({...academyForm,author_id:userId,is_published:true});
+    setBusy(false);
+    if(error)return onToast?.(errorText(error));
+    setAcademyForm({title:"",description:"",category:"Общее",resource_url:""});
+    onToast?.("Материал опубликован в Umlivo Academy.");await load();
+  };
+  const reportUser=async e=>{
+    e.preventDefault();setBusy(true);
+    const {error}=await supabase.rpc("umlivo_create_report",{p_reported_user:reportForm.reported_user_id,p_request:null,p_reason:reportForm.reason});
+    setBusy(false);
+    if(error)return onToast?.(errorText(error));
+    setReportForm({reported_user_id:"",reason:""});onToast?.("Жалоба отправлена на рассмотрение.");
+  };
+  const blockUser=async id=>{
+    const {error}=await supabase.rpc("umlivo_block_user",{p_target:id,p_block:true});
+    if(error)return onToast?.(errorText(error));
+    setBlockedIds(old=>old.includes(id)?old:[...old,id]);onToast?.("Пользователь заблокирован.");
+  };
+  const unblockUser=async id=>{const {error}=await supabase.rpc("umlivo_block_user",{p_target:id,p_block:false});if(error)return onToast?.(errorText(error));setBlockedIds(old=>old.filter(x=>x!==id));};
+  const nav=[["teachers",GraduationCap,"Учителя"],["skills",Search,"Навыки"],["leaderboard",Award,"Рейтинг"],["calendar",CalendarDays,"Занятия"],["academy",BookOpen,"Academy"],["notifications",Bell,"Уведомления"],["safety",ShieldAlert,"Безопасность"],...(isFounder?[["applications",Award,"Заявки"]]:[])];
+  const unread=notifications.filter(n=>!n.is_read).length;
+
+  return <main className="container umlivo-hub">
+    <div className="page-title"><small>UMLIVO 2.0</small><h1>Развитие и обучение</h1><p>Учись, делись опытом, планируй занятия и следи за событиями.</p></div>
+    <div className="hub-tabs">{nav.map(([id,Icon,label])=><button key={id} className={tab===id?"active":""} onClick={()=>setTab(id)}><Icon/>{label}{id==="notifications"&&unread>0?<b className="hub-count">{unread}</b>:null}</button>)}<button className="hub-refresh" onClick={load} disabled={busy}><RefreshCw/></button></div>
+
+    {tab==="teachers"&&<section className="hub-section">
+      <div className="hub-intro"><div><h2>Учителя Umlivo</h2><p>Проверенные наставники, готовые делиться знаниями.</p></div><span><GraduationCap/> Только одобренные учителя</span></div>
+      <label className="search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск по имени и специальности…"/></label>
+      <div className="teacher-grid">{filteredTeachers.map(t=><article className="panel teacher-card" key={t.user_id}>
+        <div className="teacher-avatar">{t.display_name?.[0]||"У"}{t.avatar_url?<img src={t.avatar_url} alt=""/>:null}</div>
+        <div className="teacher-card-title"><h3>{t.display_name}</h3><span className="teacher-badge"><Award/> Учитель</span></div>
+        <b>{t.specialty}</b><p>{t.about}</p>
+        <div className="teacher-rating"><Star fill="currentColor"/><strong>{Number(t.rating).toFixed(2)}</strong><span>{t.review_count} отзывов · уровень {t.level}</span></div>
+        <div className="teacher-actions"><button className="primary" onClick={()=>setSelectedTeacher(t)}><CalendarDays/> Записаться</button><button className="secondary" onClick={()=>toggleFollow(t.user_id)}>{followedIds.includes(t.user_id)?"★ В избранном":"☆ В избранное"}</button><button className="secondary" onClick={()=>blockUser(t.user_id)} title="Заблокировать"><ShieldAlert/></button></div>
+      </article>)}</div>
+      {!filteredTeachers.length&&<div className="empty">Пока нет учителей по этому запросу.</div>}
+      <section className="panel teacher-apply"><h3>Стать учителем Umlivo</h3>
+        {myApplication&&myApplication.status!=="rejected"?<p className="muted">Последняя заявка: <b>{myApplication.status==="pending"?"На рассмотрении":"Одобрена"}</b>{myApplication.decision_reason?" · "+myApplication.decision_reason:""}</p>
+        :canApply?<form className="hub-form" onSubmit={submitApplication}>
+          <p className="muted">Критерии приглашения выполнены: 10+ отзывов со средней оценкой 5.0. Заявку рассматривает только основатель.</p>
+          <div className="hub-form-grid"><label>Имя<input required maxLength="60" value={application.first_name} onChange={e=>setApplication(v=>({...v,first_name:e.target.value}))}/></label><label>Фамилия<input required maxLength="60" value={application.last_name} onChange={e=>setApplication(v=>({...v,last_name:e.target.value}))}/></label><label>Возраст (18+)<input required type="number" min="18" max="100" value={application.age} onChange={e=>setApplication(v=>({...v,age:e.target.value}))}/></label><label>Специальность<input required maxLength="100" value={application.specialty} onChange={e=>setApplication(v=>({...v,specialty:e.target.value}))}/></label></div>
+          <label>О себе<textarea required minLength="20" maxLength="1200" value={application.about} onChange={e=>setApplication(v=>({...v,about:e.target.value}))}/></label>
+          <label>Сильные стороны<textarea required maxLength="600" value={application.strengths} onChange={e=>setApplication(v=>({...v,strengths:e.target.value}))}/></label>
+          <label>Что хочешь улучшить<textarea required maxLength="600" value={application.improvements} onChange={e=>setApplication(v=>({...v,improvements:e.target.value}))}/></label>
+          <label>Контактная почта<input required type="email" value={application.contact_email} onChange={e=>setApplication(v=>({...v,contact_email:e.target.value}))}/></label>
+          <button className="primary" disabled={busy}>Отправить заявку</button>
+        </form>:<p className="muted">Для подачи заявки требуется минимум 10 отзывов о завершённых занятиях со средней оценкой ровно 5.0. Критерий сейчас: {myReviews.length}/10 отзывов, средняя оценка {reviewAverage.toFixed(2)}.</p>}
+      </section>
+    </section>}
+
+    {tab==="skills"&&<section className="hub-section"><h2>Каталог навыков</h2><p className="muted">Ищи людей по тому, чем они готовы поделиться.</p><label className="search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Имя или навык…"/></label><div className="skill-directory">{filteredPeople.map(p=><article className="panel skill-person" key={p.user_id}><div><b>{p.display_name}</b><small>Уровень {p.level} · {p.xp} XP</small><div className="tags">{(p.skills_offered||[]).map(skill=><span key={skill}>{skill}</span>)}</div></div><button className="secondary" onClick={()=>toggleFollow(p.user_id)}>{followedIds.includes(p.user_id)?"★ В избранном":"☆ В избранное"}</button></article>)}</div>{!filteredPeople.length&&<div className="empty">По этому запросу никого не найдено.</div>}</section>}
+    {tab==="leaderboard"&&<section className="panel hub-section"><h2>Рейтинг участников</h2><p className="muted">Опыт начисляется за завершённую помощь и обучение.</p><div className="leaderboard-list">{[...people].sort((a,b)=>Number(b.xp||0)-Number(a.xp||0)).slice(0,20).map((p,i)=><article className="leaderboard-row" key={p.user_id}><strong>{i+1}</strong><span>{p.display_name}</span><small>Уровень {p.level}</small><b>{p.xp} XP</b></article>)}</div></section>}
+    {tab==="applications"&&isFounder&&<section className="panel hub-section"><h2>Заявки на статус учителя</h2>{applications.map(app=><article className="application-card" key={app.id}><div><b>{app.first_name} {app.last_name} · {app.age} лет</b><small>{app.specialty} · {app.contact_email}</small><p>{app.about}</p><p><b>Сильные стороны:</b> {app.strengths}</p><p><b>Зоны роста:</b> {app.improvements}</p><small>Подана: {dateLabel(app.created_at)}</small></div><div className="application-actions"><input value={rejectReasons[app.id]||""} onChange={e=>setRejectReasons(v=>({...v,[app.id]:e.target.value}))} placeholder="Причина отказа (если нужен отказ)"/><button className="primary" disabled={busy} onClick={()=>decideApplication(app,true)}><Check/> Одобрить</button><button className="secondary" disabled={busy} onClick={()=>decideApplication(app,false)}><X/> Отклонить</button></div></article>)}{!applications.length&&<div className="empty">Новых заявок нет.</div>}</section>}
+
+    {tab==="calendar"&&<section className="hub-section"><h2>Мои занятия</h2><p className="muted">Запросы на занятия, подтверждённые встречи и история обучения.</p><div className="lesson-list">{lessons.map(l=><article className="panel lesson-card" key={l.id}><div><small>{l.teacher_id===userId?"Ты — учитель":"Ты — ученик"}</small><h3>{l.title}</h3><p>{l.details}</p><b>{dateLabel(l.starts_at)} · {l.duration_minutes} минут</b><span className={"lesson-status "+l.status}>{({requested:"Ожидает подтверждения",confirmed:"Подтверждено",completed:"Завершено",cancelled:"Отменено"})[l.status]}</span></div><div className="lesson-actions">
+        {l.teacher_id===userId&&l.status==="requested"&&<button className="primary" disabled={busy} onClick={()=>updateLesson(l,"confirmed")}>Подтвердить</button>}
+        {l.teacher_id===userId&&l.status==="confirmed"&&<button className="primary" disabled={busy} onClick={()=>updateLesson(l,"completed")}>Завершить</button>}
+        {l.learner_id===userId&&l.status==="completed"&&!reviewedLessonIds.includes(l.id)&&<button className="secondary" onClick={()=>setReviewing(l)}><Star/> Оценить</button>}
+        {reviewedLessonIds.includes(l.id)&&<span className="lesson-status completed">Отзыв оставлен</span>}{(l.status==="requested"||l.status==="confirmed")&&<button className="secondary" disabled={busy} onClick={()=>updateLesson(l,"cancelled")}>Отменить</button>}
+      </div></article>)}</div>{!lessons.length&&<div className="empty">Занятий пока нет. Выбери учителя в каталоге.</div>}</section>}
+
+    {tab==="academy"&&<section className="hub-section"><div className="hub-intro"><div><h2>Umlivo Academy</h2><p>Подборка полезных материалов для самостоятельного обучения.</p></div><BookOpen/></div><div className="academy-grid">{resources.map(r=><article className="panel academy-card" key={r.id}><span>{r.category}</span><h3>{r.title}</h3><p>{r.description}</p><a href={r.resource_url} target="_blank" rel="noreferrer">Открыть материал ↗</a></article>)}</div>{!resources.length&&<div className="empty">Материалы скоро появятся.</div>}
+      {isFounder&&<form className="panel hub-form academy-publish" onSubmit={publishResource}><h3>Добавить материал в Academy</h3><label>Название<input required value={academyForm.title} onChange={e=>setAcademyForm(v=>({...v,title:e.target.value}))}/></label><label>Описание<textarea value={academyForm.description} onChange={e=>setAcademyForm(v=>({...v,description:e.target.value}))}/></label><label>Категория<input value={academyForm.category} onChange={e=>setAcademyForm(v=>({...v,category:e.target.value}))}/></label><label>Ссылка на материал<input required type="url" value={academyForm.resource_url} onChange={e=>setAcademyForm(v=>({...v,resource_url:e.target.value}))}/></label><button className="primary" disabled={busy}>Опубликовать</button></form>}
+    </section>}
+
+    {tab==="notifications"&&<section className="panel hub-section"><h2>Уведомления</h2>{notifications.map(n=><article className={"hub-notification "+(n.is_read?"read":"unread")} key={n.id}><div><b>{n.title}</b><p>{n.body}</p><small>{dateLabel(n.created_at)}</small></div>{!n.is_read&&<button className="secondary" onClick={()=>markRead(n)}>Прочитано</button>}</article>)}{!notifications.length&&<div className="empty">Уведомлений пока нет.</div>}</section>}
+
+    {tab==="safety"&&<section className="hub-section"><div className="panel safety-panel"><ShieldAlert/><h2>Безопасность сообщества</h2><p>Если кто-то нарушает правила, сообщи об этом. Жалобы рассматриваются администрацией.</p><h3>Заблокированные пользователи</h3>{blockedIds.map(id=><div className="blocked-user" key={id}><code>{id}</code><button className="secondary" onClick={()=>unblockUser(id)}>Разблокировать</button></div>)}{!blockedIds.length&&<small className="muted">Список пуст.</small>}<form className="hub-form" onSubmit={reportUser}><label>ID пользователя, на которого жалуешься<input required value={reportForm.reported_user_id} onChange={e=>setReportForm(v=>({...v,reported_user_id:e.target.value}))} placeholder="UUID профиля"/></label><label>Что произошло?<textarea required minLength="5" maxLength="1000" value={reportForm.reason} onChange={e=>setReportForm(v=>({...v,reason:e.target.value}))}/></label><button className="primary" disabled={busy}>Отправить жалобу</button></form></div></section>}
+
+    {selectedTeacher&&<div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&setSelectedTeacher(null)}><section className="modal"><header className="modal-head"><div><small>UMLIVO TEACHER</small><h2>Запись к {selectedTeacher.display_name}</h2><p>{selectedTeacher.specialty}</p></div><button className="close" onClick={()=>setSelectedTeacher(null)}><X/></button></header><form onSubmit={scheduleLesson}><label>Тема занятия<input required minLength="3" maxLength="100" value={lessonForm.title} onChange={e=>setLessonForm(v=>({...v,title:e.target.value}))}/></label><label>Что хочешь изучить?<textarea maxLength="1000" value={lessonForm.details} onChange={e=>setLessonForm(v=>({...v,details:e.target.value}))}/></label><label>Дата и время<input required type="datetime-local" min={new Date(Date.now()+60000).toISOString().slice(0,16)} value={lessonForm.starts_at} onChange={e=>setLessonForm(v=>({...v,starts_at:e.target.value}))}/></label><label className="guardian-ack"><input required type="checkbox" checked={lessonForm.guardian_acknowledged} onChange={e=>setLessonForm(v=>({...v,guardian_acknowledged:e.target.checked}))}/> Я ознакомился(ась) с правилами безопасного общения и при необходимости согласовал(а) занятие с родителем или опекуном.</label><label>Длительность<select value={lessonForm.duration_minutes} onChange={e=>setLessonForm(v=>({...v,duration_minutes:e.target.value}))}><option value="15">15 минут</option><option value="30">30 минут</option><option value="45">45 минут</option><option value="60">1 час</option><option value="90">1,5 часа</option></select></label><button className="primary" disabled={busy}>Отправить запрос</button></form></section></div>}
+    {reviewing&&<div className="overlay"><section className="modal"><header className="modal-head"><div><small>ОТЗЫВ ОБ УЧИТЕЛЕ</small><h2>{reviewing.title}</h2></div><button className="close" onClick={()=>setReviewing(null)}><X/></button></header><form onSubmit={submitReview}><div className="star-picker">{[1,2,3,4,5].map(n=><button type="button" key={n} className={n<=reviewRating?"on":""} onClick={()=>setReviewRating(n)}>★</button>)}</div><label>Комментарий<textarea maxLength="600" value={reviewComment} onChange={e=>setReviewComment(e.target.value)}/></label><button className="primary" disabled={busy}>Отправить отзыв</button></form></section></div>}
+  </main>;
+}
