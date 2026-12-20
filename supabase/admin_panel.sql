@@ -12,7 +12,7 @@ where u.id = p.user_id
   and lower(u.email) = lower('alisevickonstantin@gmail.com');
 
 -- Automatically promote this email if the account is registered later.
-create or replace function public.handle_new_umlivo_user()
+create or replace function public.handle_new_skill_swap_user()
 returns trigger
 language plpgsql
 security definer
@@ -32,7 +32,7 @@ begin
 end;
 $$;
 
-create or replace function public.is_umlivo_admin()
+create or replace function public.is_skill_swap_admin()
 returns boolean
 language sql
 stable
@@ -45,8 +45,8 @@ as $$
   );
 $$;
 
-revoke all on function public.is_umlivo_admin() from public, anon;
-grant execute on function public.is_umlivo_admin() to authenticated;
+revoke all on function public.is_skill_swap_admin() from public, anon;
+grant execute on function public.is_skill_swap_admin() to authenticated;
 
 -- Admin-only user directory. Email is read from auth.users, not editable by this RPC.
 drop function if exists public.admin_list_users();
@@ -69,7 +69,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not public.is_umlivo_admin() then
+  if not public.is_skill_swap_admin() then
     raise exception 'Недостаточно прав администратора';
   end if;
 
@@ -114,7 +114,7 @@ as $$
 declare
   v_balance integer;
 begin
-  if not public.is_umlivo_admin() then
+  if not public.is_skill_swap_admin() then
     raise exception 'Недостаточно прав администратора';
   end if;
   if p_user_id is null or p_amount is null or p_amount = 0 then
@@ -159,7 +159,7 @@ set search_path = ''
 as $$
 declare v_settings public.app_settings;
 begin
-  if not public.is_umlivo_admin() then
+  if not public.is_skill_swap_admin() then
     raise exception 'Недостаточно прав администратора';
   end if;
   select * into v_settings from public.app_settings where id = true;
@@ -179,7 +179,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not public.is_umlivo_admin() then
+  if not public.is_skill_swap_admin() then
     raise exception 'Недостаточно прав администратора';
   end if;
   insert into public.app_settings(id, app_name, description, registration_enabled, maintenance_mode, updated_at)
@@ -246,7 +246,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not public.is_umlivo_admin() then
+  if not public.is_skill_swap_admin() then
     raise exception 'Недостаточно прав администратора';
   end if;
   if p_user_id is null then
