@@ -128,7 +128,7 @@ export default function AdminPanel({ onToast }) {
       <label>Название приложения<input value={settings.app_name || ""} onChange={event => setSettings(current => ({ ...current, app_name: event.target.value }))} maxLength="60"/></label>
       <label>Описание приложения<textarea rows="3" value={settings.description || ""} onChange={event => setSettings(current => ({ ...current, description: event.target.value }))} maxLength="240"/></label>
       <label className="toggle-row"><span><b>Регистрация новых пользователей</b><small>Настройка сохраняется в базе данных.</small></span><input type="checkbox" checked={Boolean(settings.registration_enabled)} onChange={event => setSettings(current => ({ ...current, registration_enabled: event.target.checked }))}/></label>
-      <label className="toggle-row"><span><b>Режим обслуживания</b><small>Флаг режима обслуживания для будущих системных ограничений.</small></span><input type="checkbox" checked={Boolean(settings.maintenance_mode)} onChange={event => setSettings(current => ({ ...current, maintenance_mode: event.target.checked }))}/></label>
+      <label className="toggle-row"><span><b>Уведомление о техобслуживании</b><small>Показывает предупреждение всем участникам приложения.</small></span><input type="checkbox" checked={Boolean(settings.maintenance_mode)} onChange={event => setSettings(current => ({ ...current, maintenance_mode: event.target.checked }))}/></label>
       <button className="primary" onClick={saveSettings} disabled={busy}><Save/> Сохранить настройки</button>
     </section>}
   </main>;
