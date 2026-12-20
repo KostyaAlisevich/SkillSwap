@@ -40,6 +40,7 @@ export default function App(){
  const [stars,setStars]=useState(5);
  const [profileReady,setProfileReady]=useState(false);
  const notifiedClosedSessions=useRef(new Set());
+ const processingClosedSessions=useRef(new Set());
  const refreshProfile=async id=>{
   const {data,error}=await supabase.from("profiles").select("*").eq("user_id",id).single();
   if(error){setToast("Не удалось загрузить профиль: "+error.message);return}
@@ -102,11 +103,17 @@ export default function App(){
   return()=>clearTimeout(timer);
  },[userId,profileReady,name,offers,wants,bio,avatarUrl,profilePublic]);
  const syncClosedRequest=async requestId=>{
-  if(!requestId)return;
+  if(!requestId||notifiedClosedSessions.current.has(requestId)||processingClosedSessions.current.has(requestId))return;
+  processingClosedSessions.current.add(requestId);
   const {data,error}=await supabase.from("requests").select("*").eq("id",requestId).maybeSingle();
-  if(error||!data||data.status!=="completed")return;
-  if(data.owner_id!==userId&&data.helper_id!==userId)return;
-  if(notifiedClosedSessions.current.has(requestId))return;
+  if(error||!data||data.status!=="completed"||(data.owner_id!==userId&&data.helper_id!==userId)){
+   processingClosedSessions.current.delete(requestId);
+   return;
+  }
+  if(notifiedClosedSessions.current.has(requestId)){
+   processingClosedSessions.current.delete(requestId);
+   return;
+  }
   notifiedClosedSessions.current.add(requestId);
   if(data.completion_reason==="inactive"){
    const earnedReward=data.last_activity_by===userId;
@@ -126,6 +133,7 @@ export default function App(){
    return null;
   });
   await Promise.all([refreshRequests(),refreshProfile(userId)]);
+  processingClosedSessions.current.delete(requestId);
  };
  // Обновляем список заданий в фоне, чтобы завершённые запросы
  // исчезали и на странице ленты без ручного обновления.
