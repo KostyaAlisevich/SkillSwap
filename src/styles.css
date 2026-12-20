@@ -125,3 +125,8 @@
 
 .active-person{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .active-person .avatar{width:25px;height:25px;min-width:25px;font-size:10px;position:relative;overflow:hidden}
+
+
+/* Founder badge in the personal profile */
+.profile-avatar>span>b{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.founder-badge{display:inline-flex;align-items:center;padding:4px 8px;border-radius:7px;background:linear-gradient(120deg,#fff3d6,#ffe4a6);color:#94620b;font-size:10px;font-style:normal;font-weight:800;white-space:nowrap}
