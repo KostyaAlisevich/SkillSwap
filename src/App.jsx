@@ -117,6 +117,7 @@ export default function App(){
   supabase.rpc("is_skill_swap_admin").then(({data,error})=>{if(alive)setAdminEnabled(!error&&Boolean(data))});
   return()=>{alive=false};
  },[userId]);
+ useEffect(()=>{if(!userId||!supabase)return;const channel=supabase.channel("user-rating-sync-"+userId).on("postgres_changes",{event:"UPDATE",schema:"public",table:"requests",filter:"helper_id=eq."+userId},()=>{refreshProfile(userId);refreshRequests()}).on("postgres_changes",{event:"INSERT",schema:"public",table:"request_reviews",filter:"recipient_id=eq."+userId},()=>refreshProfile(userId)).on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_reviews",filter:"teacher_id=eq."+userId},()=>refreshProfile(userId)).subscribe();return()=>{supabase.removeChannel(channel)}},[userId]);
  const submitPasswordRecovery=async e=>{
   e.preventDefault();
   if(recoveryPassword.length<6){setToast("Пароль должен содержать минимум 6 символов.");return}
