@@ -67,3 +67,6 @@ revoke all on function public.pause_help_session(uuid) from public, anon;
 revoke all on function public.resume_help_session(uuid) from public, anon;
 grant execute on function public.pause_help_session(uuid) to authenticated;
 grant execute on function public.resume_help_session(uuid) to authenticated;
+
+-- Refresh Supabase/PostgREST function cache after migration.
+NOTIFY pgrst, 'reload schema';
