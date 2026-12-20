@@ -197,3 +197,24 @@ grant execute on function public.admin_update_settings(text, text, boolean, bool
 -- Keep admin-only tables inaccessible through direct client queries.
 revoke all on public.admin_coin_transactions from anon, authenticated;
 revoke all on public.app_settings from anon, authenticated;
+
+
+-- Public read-only settings used by the signup screen.
+create or replace function public.get_public_app_settings()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'app_name', app_name,
+    'description', description,
+    'registration_enabled', registration_enabled,
+    'maintenance_mode', maintenance_mode
+  )
+  from public.app_settings
+  where id = true;
+$$;
+revoke all on function public.get_public_app_settings() from public;
+grant execute on function public.get_public_app_settings() to anon, authenticated;
