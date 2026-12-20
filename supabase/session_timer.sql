@@ -1,4 +1,4 @@
--- SkillSwap 15: shared 15-minute timer and synchronized pause/resume.
+-- Umlivo: shared 15-minute timer and synchronized pause/resume.
 -- Run once after schema.sql, profile_settings.sql and request_chat.sql.
 -- The inactivity migration later replaces claim_help_request with its extended version.
 
