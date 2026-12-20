@@ -102,12 +102,46 @@ export default function App(){
  useEffect(()=>{
   if(!userId)return;
   const channel=supabase.channel("skillswap-requests")
-   .on("postgres_changes",{event:"*",schema:"public",table:"requests"},()=>refreshRequests())
+   .on("postgres_changes",{event:"*",schema:"public",table:"requests"},payload=>{
+    refreshRequests();
+    const changed=payload.new;
+    if(changed?.status==="completed"&&changed?.completion_reason==="inactive"){
+     const wasHelper=changed.helper_id===userId;
+     setToast(wasHelper
+      ?"⏰ Задание закрыто из-за 2 минут без сообщений. Начислено 0,5 Time Coin."
+      :"⏰ Задание автоматически закрыто: участники не отправляли сообщения 2 минуты.");
+     if(session?.id===changed.id){
+      setSession(null);setActiveChatId(null);setMessages([]);setReview(false);
+      setPage("feed");
+     }
+     refreshProfile(userId);
+    }
+   })
    .subscribe();
   return()=>{supabase.removeChannel(channel)};
- },[userId]);
+ },[userId,session?.id]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(""),2500);return()=>clearTimeout(t)},[toast]);
  useEffect(()=>{if(!activeChatId||!userId)return;const channel=supabase.channel("request-chat-"+activeChatId).on("postgres_changes",{event:"INSERT",schema:"public",table:"request_messages",filter:"request_id=eq."+activeChatId},payload=>{const m=payload.new;setMessages(xs=>xs.some(x=>x.id===m.id)?xs:[...xs,{...m,text:m.body,mine:m.sender_id===userId}])}).subscribe();return()=>{supabase.removeChannel(channel)}},[activeChatId,userId]);
+ const monitoredSessionIds=useMemo(
+  ()=>requests.filter(r=>r.status==="in_progress"&&(r.owner_id===userId||r.helper_id===userId)).map(r=>r.id),
+  [requests,userId]
+ );
+ useEffect(()=>{
+  if(!userId||monitoredSessionIds.length===0)return;
+  let checking=false;
+  const checkInactiveSessions=async()=>{
+   if(checking)return;
+   checking=true;
+   try{
+    await Promise.all(monitoredSessionIds.map(id=>
+     supabase.rpc("check_help_session_inactivity",{p_request_id:id})
+    ));
+   }finally{checking=false}
+  };
+  checkInactiveSessions();
+  const interval=setInterval(checkInactiveSessions,5000);
+  return()=>clearInterval(interval);
+ },[userId,monitoredSessionIds.join("|")]);
  useEffect(()=>{
   if(!session?.id)return;
   const update=()=>{
