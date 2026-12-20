@@ -31,8 +31,8 @@ export default function App(){
  const [avatarUrl,setAvatarUrl]=useState("");
  const [profilePublic,setProfilePublic]=useState(true);
  const [founderBadgeVisible,setFounderBadgeVisible]=useState(true);
- const isFounder=settingsEmail.toLowerCase()==="alisevickonstantin@gmail.com";
  const [settingsEmail,setSettingsEmail]=useState("");
+ const isFounder=settingsEmail.toLowerCase()==="alisevickonstantin@gmail.com";
  const [newPassword,setNewPassword]=useState("");
  const [loading,setLoading]=useState(true);
  const [page,setPage]=useState("feed");
