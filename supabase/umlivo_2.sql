@@ -181,6 +181,10 @@ grant select on public.request_reviews, public.teacher_applications, public.teac
   public.teacher_lessons, public.teacher_lesson_reviews, public.teacher_coin_rewards,
   public.user_follows, public.notifications, public.academy_resources,
   public.user_reports, public.user_blocks to authenticated;
+grant update (cover_url) on public.profiles to authenticated;
+grant insert, update, delete on public.academy_resources to authenticated;
+create unique index if not exists notifications_single_teacher_invitation
+  on public.notifications(user_id, type) where type='teacher_invitation';
 
 -- Founder authorization is checked against auth.users, never against a client-supplied email.
 create or replace function public.umlivo_is_founder()
@@ -304,7 +308,8 @@ begin
   if v_count>=10 and v_avg=5 then
     insert into public.notifications(user_id,type,title,body,entity_id)
     values(l.teacher_id,'teacher_invitation','Приглашение в Учителя Umlivo',
-      'У тебя 10 или более отзывов со средней оценкой 5.0. Подай заявку на статус учителя.',l.id);
+      'У тебя 10 или более отзывов со средней оценкой 5.0. Подай заявку на статус учителя.',null)
+    on conflict (user_id,type) where type='teacher_invitation' do nothing;
   end if;
 end; $$;
 
@@ -357,11 +362,7 @@ begin
   if not found or v_helper is null then raise exception 'Оценить можно только завершённое задание'; end if;
   insert into public.request_reviews(request_id,reviewer_id,recipient_id,rating)
   values(p_request_id,auth.uid(),v_helper,p_stars);
-  update public.requests r set
-    rating=(select round(avg(rr.rating)::numeric,1) from public.request_reviews rr where rr.recipient_id=v_helper),
-    reviews=(select count(*) from public.request_reviews rr where rr.recipient_id=v_helper),
-    reviewed_at=now()
-  where r.id=p_request_id;
+  update public.requests set rating=p_stars,reviews=1,reviewed_at=now() where id=p_request_id;
   update public.profiles set xp=xp+10 where user_id=v_helper;
 end; $$;
 
@@ -371,6 +372,15 @@ returns trigger language plpgsql set search_path = ''
 as $$
 begin
   new.level := greatest(1,1+floor(greatest(new.xp,0)/100.0)::integer);
+  if new.xp>=10 and not (new.achievements @> '["first_steps"]'::jsonb) then
+    new.achievements := new.achievements || '["first_steps"]'::jsonb;
+  end if;
+  if new.xp>=100 and not (new.achievements @> '["learning_streak"]'::jsonb) then
+    new.achievements := new.achievements || '["learning_streak"]'::jsonb;
+  end if;
+  if new.xp>=500 and not (new.achievements @> '["knowledge_sharer"]'::jsonb) then
+    new.achievements := new.achievements || '["knowledge_sharer"]'::jsonb;
+  end if;
   return new;
 end; $$;
 drop trigger if exists umlivo_profile_level on public.profiles;
