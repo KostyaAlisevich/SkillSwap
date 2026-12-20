@@ -230,6 +230,8 @@
 
 .profile-reviews{margin-top:16px}
 .profile-reviews h3{margin:0 0 10px}
+.profile-rating-summary{display:flex;align-items:center;gap:10px;padding:12px 14px;margin:0 0 8px;background:#f4f8fd;border:1px solid var(--line);border-radius:11px}.profile-rating-summary strong{display:flex;align-items:center;gap:6px;color:#bd8b2e;font-size:19px}.profile-rating-summary strong svg{width:17px;height:17px}.profile-rating-summary span{font-size:10px;color:var(--muted)}
+
 .profile-reviews article{padding:12px 0;border-top:1px solid var(--line)}
 .profile-reviews article b{font-size:11px;color:#bd8b2e}
 .profile-reviews article p{font-size:11px;line-height:1.5;color:#536b83;margin:6px 0}
