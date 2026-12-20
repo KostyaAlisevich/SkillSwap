@@ -44,7 +44,7 @@ create policy "Users update own profile" on public.profiles for update to authen
 drop policy if exists "Requests readable by signed-in users" on public.requests;
 create policy "Requests readable by signed-in users" on public.requests for select to authenticated using (true);
 
-create or replace function public.handle_new_umlivo_user()
+create or replace function public.handle_new_skill_swap_user()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
@@ -54,9 +54,9 @@ begin
   return new;
 end;
 $$;
-drop trigger if exists on_umlivo_user_created on auth.users;
-create trigger on_umlivo_user_created after insert on auth.users
-for each row execute procedure public.handle_new_umlivo_user();
+drop trigger if exists on_skill_swap_user_created on auth.users;
+create trigger on_skill_swap_user_created after insert on auth.users
+for each row execute procedure public.handle_new_skill_swap_user();
 
 create or replace function public.create_help_request(p_title text, p_description text, p_category text)
 returns uuid language plpgsql security definer set search_path = ''
