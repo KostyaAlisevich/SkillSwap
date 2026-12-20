@@ -347,7 +347,7 @@ end; $$;
 create or replace function public.umlivo_review_teacher_lesson(p_lesson_id uuid,p_rating integer,p_comment text default '')
 returns void language plpgsql security definer set search_path = ''
 as $$
-declare l public.teacher_lessons%rowtype; v_count bigint; v_avg numeric;
+declare l public.teacher_lessons%rowtype;
 begin
   if p_rating not between 1 and 5 then raise exception 'Оценка должна быть от 1 до 5'; end if;
   select * into l from public.teacher_lessons where id=p_lesson_id;
@@ -360,13 +360,6 @@ begin
     if found then update public.profiles set coins=coins+15,xp=xp+25 where user_id=l.teacher_id; end if;
   else
     update public.profiles set xp=xp+5 where user_id=l.teacher_id;
-  end if;
-  select count(*),avg(rating) into v_count,v_avg from public.teacher_lesson_reviews where teacher_id=l.teacher_id;
-  if v_count>=10 and v_avg=5 then
-    insert into public.notifications(user_id,type,title,body,entity_id)
-    values(l.teacher_id,'teacher_invitation','Приглашение в Учителя Umlivo',
-      'У тебя 10 или более отзывов со средней оценкой 5.0. Подай заявку на статус учителя.',null)
-    on conflict (user_id,type) where type='teacher_invitation' do nothing;
   end if;
 end; $$;
 
