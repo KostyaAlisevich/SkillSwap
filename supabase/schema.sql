@@ -21,16 +21,18 @@ create table if not exists public.requests (
   status text not null default 'open' check (status in ('open','in_progress','completed')),
   rating numeric(2,1) not null default 5,
   reviews integer not null default 0,
+  reviewed_at timestamptz,
   created_at timestamptz not null default now()
 );
 create index if not exists requests_created_at_idx on public.requests(created_at desc);
 create index if not exists requests_status_idx on public.requests(status);
 
-do $ begin
+DO $
+BEGIN
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'requests') then
     alter publication supabase_realtime add table public.requests;
   end if;
-end $;
+END $;
 
 alter table public.profiles enable row level security;
 alter table public.requests enable row level security;
