@@ -36,17 +36,20 @@ export async function listPublishedCourses({ search = "", category = "all", limi
   return data || [];
 }
 
-export async function getCourseBySlug(slug) {
-  if (!slug) throw new Error("Не указан адрес курса.");
+export async function getCourseById(courseId) {
+  if (!courseId) throw new Error("Не указан идентификатор курса.");
   const { data, error } = await client()
     .from("courses")
     .select(COURSE_FIELDS)
-    .eq("slug", slug)
+    .eq("id", courseId)
     .maybeSingle();
 
   if (error) throw error;
   if (!data) throw new Error("Курс не найден или пока не опубликован.");
+  return loadCourseOutline(data);
+}
 
+async function loadCourseOutline(data) {
   const { data: modules, error: modulesError } = await client()
     .from("course_modules")
     .select("id,course_id,title,description,sort_order")
@@ -54,7 +57,6 @@ export async function getCourseBySlug(slug) {
     .order("sort_order", { ascending: true });
 
   if (modulesError) throw modulesError;
-
   const moduleRows = modules || [];
   const moduleIds = moduleRows.map((module) => module.id);
   let lessons = [];
@@ -78,10 +80,25 @@ export async function getCourseBySlug(slug) {
   };
 }
 
+export async function getCourseBySlug(slug) {
+  if (!slug) throw new Error("Не указан адрес курса.");
+  const { data, error } = await client()
+    .from("courses")
+    .select(COURSE_FIELDS)
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) throw new Error("Курс не найден или пока не опубликован.");
+  return loadCourseOutline(data);
+}
+
+
 export async function createCourseDraft(input) {
   const authorId = await currentUserId();
   const payload = {
     title: String(input?.title || "").trim(),
+    slug: input?.slug ? String(input.slug).trim().toLowerCase() : null,
     summary: String(input?.summary || "").trim(),
     description: String(input?.description || "").trim(),
     cover_url: input?.cover_url || null,
