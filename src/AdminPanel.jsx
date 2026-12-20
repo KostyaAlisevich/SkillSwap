@@ -16,14 +16,14 @@ export default function AdminPanel({ onToast }) {
   const load = async () => {
     setBusy(true);
     try {
-      const [access, people, config] = await Promise.all([
-        supabase.rpc("is_skill_swap_admin"),
-        supabase.rpc("admin_list_users"),
-        supabase.rpc("admin_get_settings")
-      ]);
+      const access = await supabase.rpc("is_skill_swap_admin");
       if (access.error) throw access.error;
       setAllowed(Boolean(access.data));
       if (!access.data) return;
+      const [people, config] = await Promise.all([
+        supabase.rpc("admin_list_users"),
+        supabase.rpc("admin_get_settings")
+      ]);
       if (people.error) throw people.error;
       if (config.error) throw config.error;
       setUsers(people.data || []);
