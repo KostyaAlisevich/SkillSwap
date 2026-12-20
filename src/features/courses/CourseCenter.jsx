@@ -13,7 +13,10 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [busy, setBusy] = useState(false);\n  const [learningState, setLearningState] = useState({ isEnrolled: false, completedLessonIds: [] });\n  const [moduleTitle, setModuleTitle] = useState("");\n  const [lessonDrafts, setLessonDrafts] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [learningState, setLearningState] = useState({ isEnrolled: false, completedLessonIds: [] });
+  const [moduleTitle, setModuleTitle] = useState("");
+  const [lessonDrafts, setLessonDrafts] = useState({});
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ title: "", summary: "", description: "", category: "Технологии", level: "beginner", access_type: "free", price: "0" });
 
