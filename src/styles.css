@@ -118,3 +118,7 @@
 .brand-icon.umlivo-brand-icon>span,.auth-logo.umlivo-auth-logo>span{font-family:Inter,system-ui,sans-serif;font-weight:900;line-height:1;letter-spacing:-.12em;color:#fff}
 .brand-icon.umlivo-brand-icon>span{font-size:23px;transform:translateX(-1px)}
 .auth-logo.umlivo-auth-logo>span{font-size:38px;transform:translateX(-2px)}
+
+/* Profile photos in administrator user cards */
+.admin-user-avatar{position:relative;overflow:hidden;flex:0 0 39px}
+.admin-user-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
