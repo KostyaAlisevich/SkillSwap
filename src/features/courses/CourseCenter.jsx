@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, BookOpen, CheckCircle2, Clock3, GraduationCap, Plus, Search, Sparkles, Users, X } from "lucide-react";
-import { createCourseDraft, enrollInFreeCourse, getCourseById, listPublishedCourses, submitCourseForReview } from "./courseService.js";
+import { completeCourseLesson, createCourseDraft, createCourseLesson, createCourseModule, enrollInFreeCourse, getCourseById, getCourseLearningState, listPublishedCourses, submitCourseForReview } from "./courseService.js";
 
 const categories = ["all", "Языки", "Технологии", "Работа и учёба", "Творчество", "Другое"];
 const categoryLabel = (value) => value === "all" ? "Все направления" : value;
@@ -13,7 +13,7 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);\n  const [learningState, setLearningState] = useState({ isEnrolled: false, completedLessonIds: [] });\n  const [moduleTitle, setModuleTitle] = useState("");\n  const [lessonDrafts, setLessonDrafts] = useState({});
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ title: "", summary: "", description: "", category: "Технологии", level: "beginner", access_type: "free", price: "0" });
 
@@ -70,6 +70,58 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
     finally { setBusy(false); }
   };
 
+
+  const reloadSelected = async () => {
+    if (!selected) return;
+    const [detail, state] = await Promise.all([getCourseById(selected.id), getCourseLearningState(selected.id)]);
+    setSelected(detail);
+    setLearningState(state);
+  };
+
+  const addModule = async (event) => {
+    event.preventDefault();
+    if (!selected) return;
+    setBusy(true);
+    try {
+      await createCourseModule(selected.id, { title: moduleTitle, sort_order: selected.modules?.length || 0 });
+      setModuleTitle("");
+      await reloadSelected();
+      onToast?.("Раздел добавлен.");
+    } catch (e) { onToast?.(e.message || "Не удалось добавить раздел."); }
+    finally { setBusy(false); }
+  };
+
+  const addLesson = async (event, module) => {
+    event.preventDefault();
+    const draft = lessonDrafts[module.id] || {};
+    setBusy(true);
+    try {
+      await createCourseLesson(module.id, {
+        title: draft.title,
+        content: draft.content,
+        lesson_type: draft.lesson_type || "text",
+        video_url: draft.video_url,
+        duration_minutes: draft.duration_minutes || 0,
+        is_preview: Boolean(draft.is_preview),
+        sort_order: module.lessons?.length || 0
+      });
+      setLessonDrafts(current => ({ ...current, [module.id]: {} }));
+      await reloadSelected();
+      onToast?.("Урок добавлен.");
+    } catch (e) { onToast?.(e.message || "Не удалось добавить урок."); }
+    finally { setBusy(false); }
+  };
+
+  const completeLesson = async (lessonId) => {
+    setBusy(true);
+    try {
+      await completeCourseLesson(lessonId);
+      await reloadSelected();
+      onToast?.("Урок отмечен как завершённый.");
+    } catch (e) { onToast?.(e.message || "Не удалось сохранить прогресс."); }
+    finally { setBusy(false); }
+  };
+
   const levelName = (level) => ({ beginner: "Начальный", intermediate: "Средний", advanced: "Продвинутый" })[level] || level;
   const canEdit = Boolean(teacherApproved && selected?.author_id === userId && ["draft", "rejected"].includes(selected?.status));
 
@@ -99,8 +151,15 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
       {detailLoading ? <div className="course-empty">Загружаем программу…</div> : <>
         <div className="course-detail-hero"><span>{selected.category || "Курс"}</span><h2>{selected.title}</h2><p>{selected.summary}</p><div><span>{levelName(selected.level)}</span><span>{selected.access_type === "paid" ? "Платный курс" : "Бесплатный курс"}</span></div></div>
         <div className="course-detail-content"><div><h3>О курсе</h3><p>{selected.description || selected.summary || "Описание курса пока не добавлено."}</p><h3>Программа</h3>
-          {selected.modules?.length ? selected.modules.map(module => <article className="course-module" key={module.id}><b>{module.title}</b>{module.lessons?.map(lesson => <div className="course-lesson" key={lesson.id}><BookOpen size={15}/><span>{lesson.title}</span><small>{lesson.duration_minutes ? lesson.duration_minutes + " мин" : "Урок"}</small></div>)}</article>) : <div className="course-empty compact">Программа уроков пока не добавлена.</div>}
-        </div><aside><div className="course-enroll-card"><b>{selected.access_type === "paid" ? "Платный курс" : "Бесплатный доступ"}</b><p>{selected.access_type === "paid" ? "Платежи пока не подключены. Запись на платные курсы станет доступна позднее." : "Запишись, чтобы сохранять прогресс обучения."}</p>{selected.access_type === "free" && <button className="primary" disabled={busy} onClick={enroll}>Записаться на курс</button>}{canEdit && <button className="secondary" disabled={busy} onClick={submitReview}>Отправить на проверку</button>}<small>Статус: {({draft:"Черновик",pending_review:"На модерации",published:"Опубликован",rejected:"Нужны исправления"})[selected.status] || selected.status}</small></div></aside></div>
+          {selected.modules?.length ? selected.modules.map(module => <article className="course-module" key={module.id}><b>{module.title}</b>{module.lessons?.map(lesson => {
+            const accessible = selected.author_id === userId || lesson.is_preview || learningState.isEnrolled;
+            const completed = learningState.completedLessonIds.includes(lesson.id);
+            return <article className="course-lesson-wrap" key={lesson.id}>
+              <div className="course-lesson"><BookOpen size={15}/><span>{lesson.title}</span><small>{lesson.duration_minutes ? lesson.duration_minutes + " мин" : "Урок"}</small></div>
+              {accessible ? <div className="course-lesson-content">{lesson.content && <p>{lesson.content}</p>}{lesson.video_url && <a href={lesson.video_url} target="_blank" rel="noreferrer">Открыть видео или материал ↗</a>}{learningState.isEnrolled && <button className="secondary" disabled={busy || completed} onClick={() => completeLesson(lesson.id)}>{completed ? "✓ Завершён" : "Отметить завершённым"}</button>}</div> : <small className="course-locked">Запишись на курс, чтобы открыть этот урок.</small>}
+            </article>;
+          })}</article>) : <div className="course-empty compact">Программа уроков пока не добавлена.</div>}
+        </div>{canEdit && <section className="course-editor"><h3>Редактор программы</h3><form onSubmit={addModule}><input required maxLength="140" value={moduleTitle} onChange={e => setModuleTitle(e.target.value)} placeholder="Название нового раздела"/><button className="primary" disabled={busy}><Plus size={15}/> Добавить раздел</button></form>{selected.modules?.map(module => <form className="course-editor-lesson" key={module.id} onSubmit={e => addLesson(e,module)}><b>{module.title}</b><input required maxLength="160" value={lessonDrafts[module.id]?.title || ""} onChange={e => setLessonDrafts(v => ({...v,[module.id]:{...v[module.id],title:e.target.value}}))} placeholder="Название урока"/><select value={lessonDrafts[module.id]?.lesson_type || "text"} onChange={e => setLessonDrafts(v => ({...v,[module.id]:{...v[module.id],lesson_type:e.target.value}}))}><option value="text">Текстовый урок</option><option value="video">Видео</option><option value="resource">Материал</option><option value="practice">Практика</option></select><textarea value={lessonDrafts[module.id]?.content || ""} onChange={e => setLessonDrafts(v => ({...v,[module.id]:{...v[module.id],content:e.target.value}}))} placeholder="Содержание урока"/><input type="url" value={lessonDrafts[module.id]?.video_url || ""} onChange={e => setLessonDrafts(v => ({...v,[module.id]:{...v[module.id],video_url:e.target.value}}))} placeholder="Ссылка на видео или материал (необязательно)"/><label><input type="checkbox" checked={Boolean(lessonDrafts[module.id]?.is_preview)} onChange={e => setLessonDrafts(v => ({...v,[module.id]:{...v[module.id],is_preview:e.target.checked}}))}/> Бесплатный ознакомительный урок</label><button className="secondary" disabled={busy}>Добавить урок в раздел</button></form>)}</section>}<aside><div className="course-enroll-card"><b>{selected.access_type === "paid" ? "Платный курс" : "Бесплатный доступ"}</b><p>{selected.access_type === "paid" ? "Платежи пока не подключены. Запись на платные курсы станет доступна позднее." : "Запишись, чтобы сохранять прогресс обучения."}</p>{selected.access_type === "free" && !learningState.isEnrolled && selected.author_id !== userId && <button className="primary" disabled={busy} onClick={enroll}>Записаться на курс</button>}{learningState.isEnrolled && <small>Ты записан на курс · завершено уроков: {learningState.completedLessonIds.length}</small>}{canEdit && <button className="secondary" disabled={busy} onClick={submitReview}>Отправить на проверку</button>}<small>Статус: {({draft:"Черновик",pending_review:"На модерации",published:"Опубликован",rejected:"Нужны исправления"})[selected.status] || selected.status}</small></div></aside></div>
       </>}
       <button className="course-close" onClick={() => setSelected(null)} aria-label="Закрыть"><X size={18}/></button>
     </section></div>}
