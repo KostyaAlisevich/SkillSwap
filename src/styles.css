@@ -130,3 +130,74 @@
 /* Founder badge in the personal profile */
 .profile-avatar>span>b{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .founder-badge{display:inline-flex;align-items:center;padding:4px 8px;border-radius:7px;background:linear-gradient(120deg,#fff3d6,#ffe4a6);color:#94620b;font-size:10px;font-style:normal;font-weight:800;white-space:nowrap}
+
+
+/* Umlivo 2.0 learning hub */
+.hub-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 22px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:15px}
+.hub-tabs button{display:flex;align-items:center;gap:7px;border:0;border-radius:10px;padding:10px 13px;background:transparent;color:#667b91;font-size:11px;font-weight:800;cursor:pointer}
+.hub-tabs button.active{background:#eaf3ff;color:var(--blue)}
+.hub-tabs svg{width:16px;height:16px}
+.hub-tabs .hub-refresh{margin-left:auto}
+.hub-count{background:#e34f69;color:#fff;border-radius:20px;padding:2px 6px;font-size:9px}
+.hub-section{min-width:0}
+.hub-intro{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:12px 0 17px}
+.hub-intro h2,.hub-section>h2{margin:0 0 6px;font-size:20px;color:#203750}
+.hub-intro p,.hub-section>p{margin:0;color:var(--muted);font-size:12px}
+.hub-intro>span{display:flex;align-items:center;gap:7px;color:#267b62;font-size:10px;font-weight:800}
+.hub-intro>span svg,.hub-intro>svg{width:22px;height:22px}
+.teacher-grid,.academy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:15px 0}
+.teacher-card{min-width:0}
+.teacher-avatar{width:54px;height:54px;border-radius:17px;background:#eaf3ff;color:var(--blue);display:grid;place-items:center;font-size:21px;font-weight:800;position:relative;overflow:hidden;margin-bottom:12px}
+.teacher-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.teacher-card-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.teacher-card-title h3{font-size:15px;margin:0}
+.teacher-badge{display:inline-flex;align-items:center;gap:3px;border-radius:20px;padding:4px 7px;background:#e9f7ef;color:#23865b;font-size:9px;font-weight:800}
+.teacher-badge svg{width:11px;height:11px}
+.teacher-card>b{display:block;margin-top:10px;font-size:11px;color:#355a7c}
+.teacher-card p{font-size:11px;line-height:1.55;color:var(--muted);min-height:48px}
+.teacher-rating{display:flex;align-items:center;gap:6px;font-size:10px;color:#c18b28}
+.teacher-rating svg{width:14px;height:14px}
+.teacher-rating span{color:var(--muted)}
+.teacher-actions{display:flex;gap:7px;margin-top:13px}
+.teacher-actions button{font-size:10px;padding:9px 11px}
+.teacher-actions button:first-child{flex:1}
+.teacher-apply{margin-top:20px}
+.teacher-apply h3,.academy-publish h3{margin:0 0 12px}
+.hub-form{display:grid;gap:10px;margin-top:12px}
+.hub-form label{display:grid;gap:6px;font-size:11px;font-weight:700;color:#536b83}
+.hub-form input,.hub-form textarea,.hub-form select,.application-actions input{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#203750;font:inherit;font-size:12px}
+.hub-form textarea{min-height:80px;resize:vertical}
+.hub-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hub-form>button{justify-self:start}
+.application-card,.lesson-card,.hub-notification{display:flex;justify-content:space-between;gap:16px;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff;margin:10px 0}
+.application-card>div:first-child,.lesson-card>div:first-child,.hub-notification>div{min-width:0}
+.application-card p,.lesson-card p,.hub-notification p{font-size:11px;line-height:1.5;color:var(--muted)}
+.application-card small,.lesson-card small,.hub-notification small{display:block;color:var(--muted);font-size:10px;margin-top:5px}
+.application-actions,.lesson-actions{display:flex;flex-direction:column;gap:7px;min-width:160px;align-self:center}
+.application-actions button,.lesson-actions button{font-size:10px;padding:9px}
+.lesson-card h3{margin:7px 0;font-size:14px}
+.lesson-card b{font-size:11px;color:#355a7c}
+.lesson-status{display:inline-block;margin-top:8px;font-size:10px;font-weight:800}
+.lesson-status.confirmed{color:#21845d}.lesson-status.completed{color:#667b91}.lesson-status.cancelled{color:#c34c5d}
+.academy-card>span{font-size:9px;color:var(--blue);font-weight:800;text-transform:uppercase;letter-spacing:.7px}
+.academy-card h3{font-size:14px;margin:9px 0}
+.academy-card p{font-size:11px;line-height:1.5;color:var(--muted);min-height:42px}
+.academy-card a{font-size:11px;color:var(--blue);font-weight:800;text-decoration:none}
+.academy-publish{margin-top:18px}
+.hub-notification{align-items:center}
+.hub-notification.unread{border-color:#c9def9;background:#f7fbff}
+.hub-notification b{font-size:12px}
+.hub-notification button{align-self:center;white-space:nowrap}
+.safety-panel>svg{width:28px;height:28px;color:#d08b3c}
+.safety-panel h2{margin:10px 0}
+.safety-panel>p{font-size:12px;color:var(--muted)}
+.profile-level{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:14px;background:#f1f7ff;border-radius:13px;margin-bottom:14px}
+.profile-level span{font-size:12px;font-weight:800;color:#285f9e}
+.profile-level>b{font-size:11px;color:#55718e}
+.profile-level>div{grid-column:1/-1;height:7px;border-radius:20px;background:#dce9f8;overflow:hidden}
+.profile-level>div i{display:block;height:100%;border-radius:20px;background:var(--blue)}
+.profile-level small{grid-column:1/-1;color:var(--muted);font-size:9px}
+.profile-cover-preview{height:110px;border-radius:13px;background:linear-gradient(120deg,#dcecff,#e5f8ef);background-position:center;background-size:cover;margin-bottom:12px}
+@media(max-width:900px){.teacher-grid,.academy-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.hub-tabs{overflow-x:auto;flex-wrap:nowrap;padding:6px}.hub-tabs button{white-space:nowrap;padding:9px 10px}.hub-tabs .hub-refresh{margin-left:0}.teacher-grid,.academy-grid{grid-template-columns:1fr}.application-card,.lesson-card{flex-direction:column}.application-actions,.lesson-actions{min-width:0;width:100%;flex-direction:row;flex-wrap:wrap}.hub-form-grid{grid-template-columns:1fr}.hub-intro{align-items:flex-start}.hub-intro>span{max-width:125px;line-height:1.35}.hub-notification{align-items:flex-start;flex-direction:column}.profile-level{margin-top:4px}.mobile-bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr))}.mobile-bottom-nav button{font-size:9px}.mobile-bottom-nav svg{width:19px;height:19px}}
+@media(prefers-reduced-motion:reduce){.hub-tabs button,.teacher-card,.academy-card{transition:none!important;animation:none!important}}
