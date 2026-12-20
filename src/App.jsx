@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Clock3, Coins, Compass, HeartHandshake, Plus, Search, Send, Star, UserRound, X, Settings, LogOut, Mail, Lock, Camera, Save, Pause, Play } from "lucide-react";
 import { supabase } from "./lib/supabase.js";
 
@@ -38,6 +38,7 @@ export default function App(){
  const [draft,setDraft]=useState("");
  const [review,setReview]=useState(false);
  const [stars,setStars]=useState(5);
+ const notifiedClosedSessions=useRef(new Set());
  const refreshProfile=async id=>{
   const {data,error}=await supabase.from("profiles").select("*").eq("user_id",id).single();
   if(error){setToast("Не удалось загрузить профиль: "+error.message);return}
@@ -99,26 +100,51 @@ export default function App(){
   },600);
   return()=>clearTimeout(timer);
  },[userId,name,offers,wants,bio,avatarUrl,profilePublic]);
+ const syncClosedRequest=async requestId=>{
+  if(!requestId)return;
+  const {data,error}=await supabase.from("requests").select("*").eq("id",requestId).maybeSingle();
+  if(error||!data||data.status!=="completed")return;
+  if(notifiedClosedSessions.current.has(requestId))return;
+  notifiedClosedSessions.current.add(requestId);
+  if(data.completion_reason==="inactive"){
+   const earnedReward=data.last_activity_by===userId;
+   setToast(earnedReward
+    ?"⏰ Собеседник не ответил 2 минуты. Задание закрыто, тебе начислено 0,5 Time Coin."
+    :"⏰ Задание закрыто: прошло 2 минуты без ответа. Награда 0,5 Time Coin начислена собеседнику.");
+  }else{
+   setToast("Сессия завершена создателем задания.");
+  }
+  setSession(current=>{
+   if(current?.id!==requestId)return current;
+   setActiveChatId(null);setMessages([]);setReview(false);setPage("feed");
+   return null;
+  });
+  await Promise.all([refreshRequests(),refreshProfile(userId)]);
+ };
  useEffect(()=>{
   if(!userId)return;
-  const channel=supabase.channel("skillswap-requests")
-   .on("postgres_changes",{event:"*",schema:"public",table:"requests"},payload=>{
-    refreshRequests();
+  const channel=supabase.channel("skillswap-requests-"+userId)
+   .on("postgres_changes",{event:"UPDATE",schema:"public",table:"requests"},payload=>{
     const changed=payload.new;
-    if(changed?.status==="completed"&&changed?.completion_reason==="inactive"){
-     const earnedReward=changed.last_activity_by===userId;
-     setToast(earnedReward
-      ?"⏰ Собеседник не ответил 2 минуты. Задание закрыто, тебе начислено 0,5 Time Coin."
-      :"⏰ Задание закрыто: после последнего сообщения прошло 2 минуты. Награда 0,5 Time Coin начислена собеседнику.");
-     if(session?.id===changed.id){
-      setSession(null);setActiveChatId(null);setMessages([]);setReview(false);
-      setPage("feed");
-     }
-     refreshProfile(userId);
-    }
+    refreshRequests();
+    if(changed?.id&&changed?.status==="completed")syncClosedRequest(changed.id);
    })
    .subscribe();
   return()=>{supabase.removeChannel(channel)};
+ },[userId]);
+ // Дополнительная проверка открытой сессии: интерфейс закрывается даже если
+ // Realtime-событие временно не доставилось на устройство участника.
+ useEffect(()=>{
+  if(!userId||!session?.id)return;
+  let busy=false;
+  const verify=async()=>{
+   if(busy)return;
+   busy=true;
+   try{await syncClosedRequest(session.id)}finally{busy=false}
+  };
+  verify();
+  const interval=setInterval(verify,3000);
+  return()=>clearInterval(interval);
  },[userId,session?.id]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(""),2500);return()=>clearTimeout(t)},[toast]);
  useEffect(()=>{if(!activeChatId||!userId)return;const channel=supabase.channel("request-chat-"+activeChatId).on("postgres_changes",{event:"INSERT",schema:"public",table:"request_messages",filter:"request_id=eq."+activeChatId},payload=>{const m=payload.new;setMessages(xs=>xs.some(x=>x.id===m.id)?xs:[...xs,{...m,text:m.body,mine:m.sender_id===userId}])}).subscribe();return()=>{supabase.removeChannel(channel)}},[activeChatId,userId]);
