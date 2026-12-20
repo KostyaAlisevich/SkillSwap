@@ -35,7 +35,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     const jobs=[
       supabase.rpc("umlivo_teacher_directory"),
       supabase.from("teacher_applications").select("*").eq("user_id",userId).order("created_at",{ascending:false}).limit(1),
-      supabase.from("teacher_lesson_reviews").select("rating").eq("teacher_id",userId),
+      supabase.from("request_reviews").select("rating").eq("recipient_id",userId),
       supabase.from("teacher_lessons").select("*").or("teacher_id.eq."+userId+",learner_id.eq."+userId).order("starts_at",{ascending:true}),
       supabase.from("teacher_lesson_reviews").select("lesson_id").eq("learner_id",userId),
       supabase.from("notifications").select("*").eq("user_id",userId).order("created_at",{ascending:false}).limit(40),
@@ -78,7 +78,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const filteredPeople=useMemo(()=>people.filter(p=>p.user_id!==userId&&!blockedIds.includes(p.user_id)&&((p.skills_offered||[]).join(" ").toLowerCase().includes(query.toLowerCase())||p.display_name.toLowerCase().includes(query.toLowerCase()))),[people,query,blockedIds,userId]);
   const toggleFollow=async id=>{const next=!followedIds.includes(id);const {error}=await supabase.rpc("umlivo_follow_user",{p_target:id,p_follow:next});if(error)return onToast?.(errorText(error));setFollowedIds(old=>next?[...old,id]:old.filter(x=>x!==id));};
   const reviewAverage=useMemo(()=>myReviews.length?myReviews.reduce((n,r)=>n+Number(r.rating),0)/myReviews.length:0,[myReviews]);
-  const canApply=myReviews.length>=10&&reviewAverage===5&&myApplication?.status!=="pending"&&myApplication?.status!=="approved";
+  const canApply=myReviews.length>=10&&Math.abs(reviewAverage-5)<0.000001&&myApplication?.status!=="pending"&&myApplication?.status!=="approved";
 
   const submitApplication=async e=>{
     e.preventDefault();
@@ -183,14 +183,14 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       <section className="panel teacher-apply"><h3>Стать учителем Umlivo</h3>
         {myApplication&&myApplication.status!=="rejected"?<p className="muted">Последняя заявка: <b>{myApplication.status==="pending"?"На рассмотрении":"Одобрена"}</b>{myApplication.decision_reason?" · "+myApplication.decision_reason:""}</p>
         :canApply?<form className="hub-form" onSubmit={submitApplication}>
-          <p className="muted">Критерии приглашения выполнены: 10+ отзывов со средней оценкой 5.0. Заявку рассматривает только основатель.</p>
-          <div className="hub-form-grid"><label>Имя<input required maxLength="60" value={application.first_name} onChange={e=>setApplication(v=>({...v,first_name:e.target.value}))}/></label><label>Фамилия<input required maxLength="60" value={application.last_name} onChange={e=>setApplication(v=>({...v,last_name:e.target.value}))}/></label><label>Возраст (18+)<input required type="number" min="18" max="100" value={application.age} onChange={e=>setApplication(v=>({...v,age:e.target.value}))}/></label><label>Специальность<input required maxLength="100" value={application.specialty} onChange={e=>setApplication(v=>({...v,specialty:e.target.value}))}/></label></div>
+          <p className="muted">Критерии приглашения выполнены: минимум 10 отзывов за выполненные задания в ленте со средней оценкой 5.0. Укажи свой возраст в заявке. Заявку рассматривает только основатель.</p>
+          <div className="hub-form-grid"><label>Имя<input required maxLength="60" value={application.first_name} onChange={e=>setApplication(v=>({...v,first_name:e.target.value}))}/></label><label>Фамилия<input required maxLength="60" value={application.last_name} onChange={e=>setApplication(v=>({...v,last_name:e.target.value}))}/></label><label>Возраст (для подачи заявки — от 18 лет)<input required type="number" min="18" max="100" value={application.age} onChange={e=>setApplication(v=>({...v,age:e.target.value}))}/></label><label>Специальность<input required maxLength="100" value={application.specialty} onChange={e=>setApplication(v=>({...v,specialty:e.target.value}))}/></label></div>
           <label>О себе<textarea required minLength="20" maxLength="1200" value={application.about} onChange={e=>setApplication(v=>({...v,about:e.target.value}))}/></label>
           <label>Сильные стороны<textarea required maxLength="600" value={application.strengths} onChange={e=>setApplication(v=>({...v,strengths:e.target.value}))}/></label>
           <label>Что хочешь улучшить<textarea required maxLength="600" value={application.improvements} onChange={e=>setApplication(v=>({...v,improvements:e.target.value}))}/></label>
           <label>Контактная почта<input required type="email" value={application.contact_email} onChange={e=>setApplication(v=>({...v,contact_email:e.target.value}))}/></label>
           <button className="primary" disabled={busy}>Отправить заявку</button>
-        </form>:<p className="muted">Для подачи заявки требуется минимум 10 отзывов о завершённых занятиях со средней оценкой ровно 5.0. Критерий сейчас: {myReviews.length}/10 отзывов, средняя оценка {reviewAverage.toFixed(2)}.</p>}
+        </form>:<p className="muted">Приглашение появится после 10 отзывов за выполненные задания в ленте со средней оценкой 5.0. Сейчас: {myReviews.length}/10 отзывов, средняя оценка {reviewAverage.toFixed(2)}. Отзывы о занятиях здесь не учитываются.</p>}
       </section>
     </section>}
 
