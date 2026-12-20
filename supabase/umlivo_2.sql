@@ -193,10 +193,10 @@ end $$;
 -- Founder authorization is checked against auth.users, never against a client-supplied email.
 create or replace function public.umlivo_is_founder()
 returns boolean language sql stable security definer set search_path = ''
-as $
+as $fn$
   select exists(select 1 from auth.users u
     where u.id=auth.uid() and lower(coalesce(u.email,''))='alisevickonstantin@gmail.com');
-$;
+$fn$;
 
 drop policy if exists "request_reviews_read" on public.request_reviews;
 create policy "request_reviews_read" on public.request_reviews for select to authenticated using (true);
@@ -239,14 +239,6 @@ grant update (cover_url) on public.profiles to authenticated;
 grant insert, update, delete on public.academy_resources to authenticated;
 create unique index if not exists notifications_single_teacher_invitation
   on public.notifications(user_id, type) where type='teacher_invitation';
-
--- Founder authorization is checked against auth.users, never against a client-supplied email.
-create or replace function public.umlivo_is_founder()
-returns boolean language sql stable security definer set search_path = ''
-as $$
-  select exists(select 1 from auth.users u
-    where u.id=auth.uid() and lower(coalesce(u.email,''))='alisevickonstantin@gmail.com');
-$$;
 
 create or replace function public.umlivo_apply_teacher(
   p_first_name text, p_last_name text, p_age integer, p_specialty text,
