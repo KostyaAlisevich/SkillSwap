@@ -1,10 +1,10 @@
--- SkillSwap 15: Supabase schema
+-- Umlivo: Supabase schema
 -- Run this entire file in Supabase SQL Editor.
 create extension if not exists pgcrypto;
 
 create table if not exists public.profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  display_name text not null default 'Участник SkillSwap',
+  display_name text not null default 'Участник Umlivo',
   coins integer not null default 2 check (coins >= 0),
   skills_offered text[] not null default '{}',
   skills_wanted text[] not null default '{}',
@@ -44,19 +44,19 @@ create policy "Users update own profile" on public.profiles for update to authen
 drop policy if exists "Requests readable by signed-in users" on public.requests;
 create policy "Requests readable by signed-in users" on public.requests for select to authenticated using (true);
 
-create or replace function public.handle_new_skill_swap_user()
+create or replace function public.handle_new_umlivo_user()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
   insert into public.profiles (user_id, display_name, coins)
-  values (new.id, 'Участник SkillSwap', 2)
+  values (new.id, 'Участник Umlivo', 2)
   on conflict (user_id) do nothing;
   return new;
 end;
 $$;
-drop trigger if exists on_skill_swap_user_created on auth.users;
-create trigger on_skill_swap_user_created after insert on auth.users
-for each row execute procedure public.handle_new_skill_swap_user();
+drop trigger if exists on_umlivo_user_created on auth.users;
+create trigger on_umlivo_user_created after insert on auth.users
+for each row execute procedure public.handle_new_umlivo_user();
 
 create or replace function public.create_help_request(p_title text, p_description text, p_category text)
 returns uuid language plpgsql security definer set search_path = ''
