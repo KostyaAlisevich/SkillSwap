@@ -94,7 +94,6 @@ BEGIN
     AND status = 'in_progress'
     AND session_paused_at IS NULL
     AND auth.uid() IN (owner_id, helper_id)
-    AND last_activity_by IS NOT NULL
     AND COALESCE(last_activity_at, session_started_at, created_at)
         <= now() - interval '2 minutes'
   RETURNING last_activity_by INTO v_reward_user_id;
@@ -104,9 +103,11 @@ BEGIN
   END IF;
 
   -- The participant who sent the last message receives the 0.5 coin.
-  UPDATE public.profiles
-  SET coins = coins + 0.5
-  WHERE user_id = v_reward_user_id;
+  IF v_reward_user_id IS NOT NULL THEN
+    UPDATE public.profiles
+    SET coins = coins + 0.5
+    WHERE user_id = v_reward_user_id;
+  END IF;
 
   RETURN true;
 END;
@@ -142,7 +143,6 @@ BEGIN
     FROM public.requests
     WHERE status = 'in_progress'
       AND session_paused_at IS NULL
-      AND last_activity_by IS NOT NULL
       AND COALESCE(last_activity_at, session_started_at, created_at)
           <= now() - interval '2 minutes'
   LOOP
@@ -162,7 +162,8 @@ BEGIN
     UPDATE public.profiles p
     SET coins = p.coins + 0.5
     FROM closed
-    WHERE p.user_id = closed.last_activity_by;
+    WHERE p.user_id = closed.last_activity_by
+      AND closed.last_activity_by IS NOT NULL;
   END LOOP;
 END;
 $$;
