@@ -161,7 +161,7 @@ GRANT EXECUTE ON FUNCTION public.admin_list_users(),public.admin_adjust_coins(uu
 
 -- Audit profile and application-settings edits made by an administrator.
 CREATE OR REPLACE FUNCTION public.admin_audit_row_change()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   IF public.is_skill_swap_admin() THEN
     IF TG_TABLE_NAME='app_settings' THEN
@@ -179,7 +179,7 @@ BEGIN
     END IF;
   END IF;
   RETURN NEW;
-END; $;
+END; $$;
 
 DROP TRIGGER IF EXISTS admin_audit_app_settings ON public.app_settings;
 CREATE TRIGGER admin_audit_app_settings AFTER UPDATE ON public.app_settings
