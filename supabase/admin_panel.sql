@@ -49,7 +49,9 @@ revoke all on function public.is_skill_swap_admin() from public, anon;
 grant execute on function public.is_skill_swap_admin() to authenticated;
 
 -- Admin-only user directory. Email is read from auth.users, not editable by this RPC.
-create or replace function public.admin_list_users()
+drop function if exists public.admin_list_users();
+
+create function public.admin_list_users()
 returns table (
   user_id uuid,
   email text,
@@ -72,9 +74,17 @@ begin
   end if;
 
   return query
-  select p.user_id, u.email::text, p.display_name, p.coins, u.created_at,
-         coalesce(p.bio, ''), coalesce(p.skills_offered, '{}'),
-         coalesce(p.skills_wanted, '{}'), p.avatar_url, coalesce(p.profile_public, true)
+  select
+    p.user_id::uuid,
+    coalesce(u.email::text, ''),
+    coalesce(p.display_name::text, 'Участник SkillSwap'),
+    coalesce(p.coins::integer, 0),
+    u.created_at::timestamptz,
+    coalesce(p.bio::text, ''),
+    coalesce(p.skills_offered::text[], array[]::text[]),
+    coalesce(p.skills_wanted::text[], array[]::text[]),
+    coalesce(p.avatar_url::text, ''),
+    coalesce(p.profile_public::boolean, true)
   from public.profiles p
   left join auth.users u on u.id = p.user_id
   order by u.created_at desc nulls last;
