@@ -73,3 +73,5 @@
 
 
 .admin-edit-profile{display:grid;gap:9px;padding-top:8px}.admin-edit-profile label{display:block;font-size:10px;font-weight:800;color:#526a82}.admin-edit-profile input,.admin-edit-profile textarea{display:block;width:100%;margin-top:5px;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:11px}.admin-edit-profile .toggle-row{display:flex;align-items:center;justify-content:space-between}.admin-edit-profile .toggle-row input{width:18px;height:18px;margin:0}
+
+.maintenance-banner{padding:10px 16px;text-align:center;background:#fff7e7;color:#8a692d;border-bottom:1px solid #f0dfb8;font-size:11px;font-weight:700}
