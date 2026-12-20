@@ -201,3 +201,29 @@
 @media(max-width:900px){.teacher-grid,.academy-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.hub-tabs{overflow-x:auto;flex-wrap:nowrap;padding:6px}.hub-tabs button{white-space:nowrap;padding:9px 10px}.hub-tabs .hub-refresh{margin-left:0}.teacher-grid,.academy-grid{grid-template-columns:1fr}.application-card,.lesson-card{flex-direction:column}.application-actions,.lesson-actions{min-width:0;width:100%;flex-direction:row;flex-wrap:wrap}.hub-form-grid{grid-template-columns:1fr}.hub-intro{align-items:flex-start}.hub-intro>span{max-width:125px;line-height:1.35}.hub-notification{align-items:flex-start;flex-direction:column}.profile-level{margin-top:4px}.mobile-bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr))}.mobile-bottom-nav button{font-size:9px}.mobile-bottom-nav svg{width:19px;height:19px}}
 @media(prefers-reduced-motion:reduce){.hub-tabs button,.teacher-card,.academy-card{transition:none!important;animation:none!important}}
+
+.skill-directory,.leaderboard-list{display:grid;gap:9px;margin-top:15px}
+.skill-person{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.skill-person>div{min-width:0}
+.skill-person b{display:block;font-size:13px}
+.skill-person small{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+.skill-person .tags{margin-top:8px}
+.skill-person>button{flex-shrink:0;font-size:10px}
+.leaderboard-row{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.leaderboard-row>strong{width:28px;height:28px;display:grid;place-items:center;border-radius:9px;background:#edf5ff;color:var(--blue);font-size:12px}
+.leaderboard-row>span{font-size:12px;font-weight:800;overflow:hidden;text-overflow:ellipsis}
+.leaderboard-row>small{font-size:10px;color:var(--muted)}
+.leaderboard-row>b{font-size:11px;color:#2866a5;white-space:nowrap}
+.profile-achievements{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}
+.profile-achievements>b{width:100%;font-size:11px}
+.profile-achievements>span{padding:6px 9px;border-radius:20px;background:#eef7f1;color:#287b56;font-size:9px;font-weight:800}
+.teacher-badge{display:inline-flex;align-items:center;margin-left:6px;padding:3px 7px;border-radius:20px;background:#e9f7ef;color:#23865b;font-size:9px;font-style:normal;vertical-align:middle}
+.message-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.message-tools button{border:0;background:transparent;color:#4778a9;font-size:9px;padding:2px;cursor:pointer}
+.message-reply,.read-receipt,.typing-indicator{display:block;font-size:9px;color:#64819d;margin-bottom:4px}
+.chat-attachment{display:block;max-width:min(220px,100%);max-height:180px;object-fit:cover;border-radius:9px;margin-top:7px}
+.chat-attachment-input{display:grid;gap:5px;font-size:10px;color:var(--muted);margin-top:9px}
+.chat-attachment-input input{width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:10px}
+.replying-to{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:#eef5ff;color:#456b91;font-size:10px;margin:8px 0}
+.replying-to button{border:0;background:transparent;color:inherit;font-size:15px}
+@media(max-width:760px){.skill-person{align-items:flex-start;flex-direction:column}.leaderboard-row{grid-template-columns:28px minmax(0,1fr) auto}.leaderboard-row>b{grid-column:2/-1}.mobile-bottom-nav{padding-bottom:env(safe-area-inset-bottom)}}
