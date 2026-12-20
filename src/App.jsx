@@ -72,7 +72,7 @@ export default function App(){
    if(!alive)return;
    const id=session?.user?.id||null;
    setUserId(id);
-   if(id){setSettingsEmail(session.user.email||"");if(event==="SIGNED_IN"){setProfileReady(false);Promise.resolve().then(async()=>{if(alive){await refreshProfile(id);await refreshRequests()}})}}
+   if(id){setSettingsEmail(session.user.email||"");if(event==="SIGNED_IN")setProfileReady(false)}
    else{setProfileReady(false);setRequests([]);setBalance(0);setSession(null);setActiveChatId(null);setMessages([]);setDraft("");setReview(false)}
   });
   return()=>{alive=false;subscription.unsubscribe()};
@@ -86,11 +86,12 @@ export default function App(){
    if(authMode==="signup"){
     const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{display_name:authName.trim()||"Участник SkillSwap"}}});
     if(error)throw error;
-    if(data.session){if(authName.trim()){const {error:profileError}=await supabase.from("profiles").update({display_name:authName.trim()}).eq("user_id",data.user.id);if(profileError)throw profileError;}setSettingsEmail(data.user.email||"");await refreshProfile(data.user.id);setAuthMessage("Аккаунт создан. Добро пожаловать!");}
+    if(data.session){if(authName.trim()){const {error:profileError}=await supabase.from("profiles").update({display_name:authName.trim()}).eq("user_id",data.user.id);if(profileError)throw profileError;}setSettingsEmail(data.user.email||"");await refreshProfile(data.user.id);await refreshRequests();setAuthMessage("Аккаунт создан. Добро пожаловать!");}
     else{setAuthMessage("Supabase не выдал сессию после регистрации. Чтобы вход работал без подтверждения почты, отключи Confirm email в настройках Supabase: Authentication → Providers → Email.");setAuthMode("login")}
    }else{
-    const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
+    const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
     if(error)throw error;
+    if(data.user){setSettingsEmail(data.user.email||"");await refreshProfile(data.user.id);await refreshRequests();}
    }
   }catch(error){setAuthMessage(friendlyAuthError(error))}
   finally{setAuthBusy(false)}
