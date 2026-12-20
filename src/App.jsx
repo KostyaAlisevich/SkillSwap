@@ -38,11 +38,12 @@ export default function App(){
  const [draft,setDraft]=useState("");
  const [review,setReview]=useState(false);
  const [stars,setStars]=useState(5);
+ const [profileReady,setProfileReady]=useState(false);
  const notifiedClosedSessions=useRef(new Set());
  const refreshProfile=async id=>{
   const {data,error}=await supabase.from("profiles").select("*").eq("user_id",id).single();
   if(error){setToast("Не удалось загрузить профиль: "+error.message);return}
-  setBalance(data.coins);setName(data.display_name);setOffers(data.skills_offered||[]);setWants(data.skills_wanted||[]);setBio(data.bio||"");setAvatarUrl(data.avatar_url||"");setProfilePublic(data.profile_public!==false);
+  setBalance(data.coins);setName(data.display_name);setOffers(data.skills_offered||[]);setWants(data.skills_wanted||[]);setBio(data.bio||"");setAvatarUrl(data.avatar_url||"");setProfilePublic(data.profile_public!==false);setProfileReady(true);
  };
  const refreshRequests=async()=>{
   const {data,error}=await supabase.from("requests").select("*").in("status",["open","in_progress"]).order("created_at",{ascending:false});
@@ -61,7 +62,7 @@ export default function App(){
     const {data:{session},error}=await supabase.auth.getSession();
     if(error)throw error;
     if(!alive)return;
-    if(session?.user){setUserId(session.user.id);setSettingsEmail(session.user.email||"");await refreshProfile(session.user.id);await refreshRequests()}
+    if(session?.user){setProfileReady(false);setUserId(session.user.id);setSettingsEmail(session.user.email||"");await refreshProfile(session.user.id);await refreshRequests()}
    }catch(error){if(alive)setAuthMessage("Ошибка подключения: "+(error.message||"Failed to fetch"))}
    finally{if(alive)setLoading(false)}
   })();
@@ -69,8 +70,8 @@ export default function App(){
    if(!alive)return;
    const id=session?.user?.id||null;
    setUserId(id);
-   if(id){setSettingsEmail(session.user.email||"");Promise.resolve().then(async()=>{if(alive){await refreshProfile(id);await refreshRequests()}})}
-   else{setRequests([]);setBalance(0)}
+   if(id){setProfileReady(false);setSettingsEmail(session.user.email||"");Promise.resolve().then(async()=>{if(alive){await refreshProfile(id);await refreshRequests()}})}
+   else{setProfileReady(false);setRequests([]);setBalance(0)}
   });
   return()=>{alive=false;subscription.unsubscribe()};
  },[]);
@@ -93,13 +94,13 @@ export default function App(){
   finally{setAuthBusy(false)}
  };
  useEffect(()=>{
-  if(!userId||loading)return;
+  if(!userId||loading||!profileReady)return;
   const timer=setTimeout(async()=>{
    const {error}=await supabase.from("profiles").update({display_name:name,skills_offered:offers,skills_wanted:wants,bio,avatar_url:avatarUrl||null,profile_public:profilePublic}).eq("user_id",userId);
    if(error)setToast("Не удалось сохранить профиль: "+error.message);
   },600);
   return()=>clearTimeout(timer);
- },[userId,name,offers,wants,bio,avatarUrl,profilePublic]);
+ },[userId,profileReady,name,offers,wants,bio,avatarUrl,profilePublic]);
  const syncClosedRequest=async requestId=>{
   if(!requestId)return;
   const {data,error}=await supabase.from("requests").select("*").eq("id",requestId).maybeSingle();
@@ -110,7 +111,9 @@ export default function App(){
    const earnedReward=data.last_activity_by===userId;
    setToast(earnedReward
     ?"⏰ Собеседник не ответил 2 минуты. Задание закрыто, тебе начислено 0,5 Time Coin."
-    :"⏰ Задание закрыто: прошло 2 минуты без ответа. Награда 0,5 Time Coin начислена собеседнику.");
+    :data.last_activity_by
+      ?"⏰ Задание закрыто: прошло 2 минуты без ответа. Награда 0,5 Time Coin начислена собеседнику."
+      :"⏰ Задание закрыто: за 2 минуты никто не отправил сообщение. Награда не начислена.");
   }else{
    setToast("Сессия завершена создателем задания.");
   }
@@ -203,7 +206,7 @@ export default function App(){
  const visible=useMemo(()=>requests.filter(r=>r.status==="open"&&(filter==="Все"||r.category===filter)&&[r.title,r.description,r.author].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.createdAt-a.createdAt),[requests,filter,query]);
  const myActiveRequests=useMemo(()=>requests.filter(r=>r.owner_id===userId&&r.status==="in_progress"),[requests,userId]);
  const myAcceptedRequests=useMemo(()=>requests.filter(r=>r.helper_id===userId&&r.status==="in_progress"),[requests,userId]);
- const openRequestChat=async r=>{setSession({...r,role:r.owner_id===userId?"owner":"helper"});setActiveChatId(r.id);setPage("session");if(r.session_ends_at)setSeconds(Math.max(0,Math.ceil((new Date(r.session_ends_at).getTime()-Date.now())/1000)));const {data,error}=await supabase.from("request_messages").select("*").eq("request_id",r.id).order("created_at",{ascending:true});if(error){setToast("Не удалось открыть чат: "+error.message);return}setMessages((data||[]).map(m=>({...m,text:m.body,mine:m.sender_id===userId})));};
+ const openRequestChat=async r=>{setSession({...r,role:r.owner_id===userId?"owner":"helper"});setActiveChatId(r.id);setMessages([]);setDraft("");setPage("session");if(r.session_ends_at)setSeconds(Math.max(0,Math.ceil((new Date(r.session_ends_at).getTime()-Date.now())/1000)));const {data,error}=await supabase.from("request_messages").select("*").eq("request_id",r.id).order("created_at",{ascending:true});if(error){setToast("Не удалось открыть чат: "+error.message);return}setMessages((data||[]).map(m=>({...m,text:m.body,mine:m.sender_id===userId})));};
  const addRequest=async e=>{e.preventDefault();if(!userId){setToast("Подключаем аккаунт, попробуй ещё раз.");return}const f=new FormData(e.currentTarget);const {error}=await supabase.rpc("create_help_request",{p_title:f.get("title"),p_description:f.get("description"),p_category:f.get("category")});if(error){setToast(error.message.includes("Недостаточно")?"Недостаточно Time Coins.":error.message);return}await refreshProfile(userId);await refreshRequests();setShowCreate(false);setToast("Запрос опубликован в общей ленте.")};
  const begin=async r=>{const {error}=await supabase.rpc("claim_help_request",{p_request_id:r.id});if(error){setToast(error.message);return}await refreshRequests();const {data:claimed,error:loadError}=await supabase.from("requests").select("*").eq("id",r.id).single();if(loadError){setToast("Задание принято, но таймер не загрузился: "+loadError.message);return}await openRequestChat({...r,...claimed,helper_id:userId,helperName:name,helperInitials:(name||"И")[0],role:"helper"})};
  const send=async e=>{e.preventDefault();if(!draft.trim()||!activeChatId)return;const body=draft.trim();setDraft("");const {error}=await supabase.from("request_messages").insert({request_id:activeChatId,sender_id:userId,body});if(error){setToast("Не удалось отправить сообщение: "+error.message);setDraft(body)}};
@@ -223,7 +226,7 @@ export default function App(){
   finally{setTimerBusy(false)}
  };
  const finish=()=>{if(session?.role!=="owner"){setToast("Завершить сессию и оставить отзыв может только создатель задания.");return}setReview(true)};
- const complete=async()=>{if(session?.role!=="owner"){setToast("Только создатель задания может завершить сессию и оставить отзыв.");return}const result=await supabase.rpc("complete_help_request",{p_request_id:session.id});if(result.error){setToast(result.error.message);return}const rated=await supabase.rpc("rate_help_request",{p_request_id:session.id,p_stars:stars});if(rated.error)setToast("Сессия завершена, но отзыв не сохранился: "+rated.error.message);else setToast("Сессия завершена. Исполнителю начислен 1 Time Coin.");await refreshProfile(userId);await refreshRequests();setReview(false);setSession(null);setPage("feed");setSeconds(900)};
+ const complete=async shouldRate=>{if(session?.role!=="owner"){setToast("Только создатель задания может завершить сессию и оставить отзыв.");return}const result=await supabase.rpc("complete_help_request",{p_request_id:session.id});if(result.error){setToast(result.error.message);return}if(shouldRate){const rated=await supabase.rpc("rate_help_request",{p_request_id:session.id,p_stars:stars});if(rated.error)setToast("Сессия завершена, но отзыв не сохранился: "+rated.error.message);else setToast("Сессия завершена, отзыв сохранён. Исполнителю начислен 1 Time Coin.");}else setToast("Сессия завершена без отзыва. Исполнителю начислен 1 Time Coin.");await refreshProfile(userId);await refreshRequests();setReview(false);setSession(null);setPage("feed");setSeconds(900)};
  const addTag=(type,value)=>{const v=value.trim();if(!v)return;const setter=type==="offer"?setOffers:setWants;setter(xs=>xs.includes(v)?xs:[...xs,v])};
  const time=String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
  return <div className="app">
@@ -240,13 +243,13 @@ export default function App(){
    {myActiveRequests.length>0&&<section className="my-active-requests"><div className="active-heading"><span>В РАБОТЕ</span><b>Мои задания</b></div>{myActiveRequests.map(r=><article className="active-request-card" key={r.id}><div><small className="active-status">Исполнитель найден</small><h3>{r.title}</h3><p>Выполняет: <b>{r.helperName}</b></p></div><button className="primary" onClick={()=>openRequestChat(r)}><Send/> Открыть чат</button></article>)}</section>}{myAcceptedRequests.length>0&&<section className="my-active-requests accepted-requests"><div className="active-heading"><span>ТЫ ПОМОГАЕШЬ</span><b>Принятые мной задания</b></div>{myAcceptedRequests.map(r=><article className="active-request-card" key={r.id}><div><small className="active-status">Ты исполнитель</small><h3>{r.title}</h3><p>Заказчик: <b>{r.author}</b></p></div><button className="primary" onClick={()=>openRequestChat(r)}><Send/> Открыть чат</button></article>)}</section>}<section><div className="section-title"><div><h2>Кому нужна помощь?</h2><p>Выбери запрос и поделись своими знаниями.</p></div><button className="primary desktop" onClick={()=>setShowCreate(true)}><Plus/>Новый запрос</button></div>
     <label className="search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск по запросам и навыкам..."/></label>
     <div className="filters">{categories.map(c=><button key={c} className={filter===c?"selected":""} onClick={()=>setFilter(c)}>{c}</button>)}</div>
-    <div className="requests">{visible.length?visible.map(r=><article className="request" key={r.id}><div className="request-info"><small className="tag">{r.category}</small><h3>{r.title}</h3><p>{r.description}</p><div className="author"><Avatar letter={r.initials}/>{r.author}<span><Star fill="currentColor"/> {Number(r.rating).toFixed(1)}</span><small>· {r.reviews} отзывов</small></div></div><div className="request-action"><small><Clock3/> 15 минут · 1 коин</small>{r.owner_id===userId?<button className="secondary" disabled>Ваш запрос</button>:<button className="primary" onClick={()=>begin(r)}>Помочь за 15 минут <ArrowRight/></button>}</div></article>):<div className="empty">Ничего не найдено. Попробуй изменить поиск.</div>}</div>
+    <div className="requests">{visible.length?visible.map(r=><article className="request" key={r.id}><div className="request-info"><small className="tag">{r.category}</small><h3>{r.title}</h3><p>{r.description}</p><div className="author"><Avatar letter={r.initials}/>{r.author}<span><Star fill="currentColor"/> {Number(r.reviews)>0?Number(r.rating).toFixed(1):"Нет оценок"}</span><small>· {r.reviews} отзывов</small></div></div><div className="request-action"><small><Clock3/> 15 минут · 1 коин</small>{r.owner_id===userId?<button className="secondary" disabled>Ваш запрос</button>:<button className="primary" onClick={()=>begin(r)}>Помочь за 15 минут <ArrowRight/></button>}</div></article>):<div className="empty">Ничего не найдено. Попробуй изменить поиск.</div>}</div>
    </section><footer>Каждая сессия длится 15 минут · Делись знаниями 💙</footer></main>}
   {page==="profile"&&<main className="container"><div className="page-title"><small>ТВОЯ СТРАНИЦА</small><h1>Мой профиль</h1><p>Расскажи сообществу, чем можешь помочь и чему хочешь научиться.</p></div><div className="profile-grid"><section className="panel profile-main"><div className="profile-avatar"><Avatar letter={name[0]||"Я"} src={avatarUrl}/><span><b>{name}</b><small>Участник SkillSwap 15</small></span></div><label>Имя<input value={name} onChange={e=>setName(e.target.value)} maxLength="30"/></label><label><Camera/> Ссылка на фото профиля<input type="url" value={avatarUrl} onChange={e=>setAvatarUrl(e.target.value)} placeholder="https://example.com/avatar.jpg"/></label><label>О себе<textarea rows="4" value={bio} onChange={e=>setBio(e.target.value)} maxLength="300" placeholder="Расскажи о себе и своих интересах"/></label><p className="muted">Изменения профиля автоматически сохраняются в Supabase.</p></section><section className="panel"><h3>Баланс Time Coins</h3><strong className="balance-large">🪙 {balance}</strong><p className="muted">1 коин — одна 15-минутная помощь.</p></section><SkillBox title="Могу помочь с" values={offers} add={v=>addTag("offer",v)} remove={v=>setOffers(xs=>xs.filter(x=>x!==v))}/><SkillBox title="Хочу научиться" values={wants} add={v=>addTag("want",v)} remove={v=>setWants(xs=>xs.filter(x=>x!==v))}/></div></main>}
   {page==="settings"&&<main className="container"><div className="page-title"><small>УПРАВЛЕНИЕ АККАУНТОМ</small><h1>Настройки</h1><p>Настрой профиль и параметры входа в SkillSwap.</p></div><div className="settings-grid"><section className="panel"><h3><UserRound/> Приватность профиля</h3><label className="toggle-row"><span><b>Публичный профиль</b><small>Другие участники могут видеть имя и навыки.</small></span><input type="checkbox" checked={profilePublic} onChange={e=>setProfilePublic(e.target.checked)}/></label></section><section className="panel"><h3><Mail/> Электронная почта</h3><label>Новый адрес<input type="email" value={settingsEmail} onChange={e=>setSettingsEmail(e.target.value)} placeholder="name@example.com"/></label><button className="secondary" onClick={async()=>{const {error}=await supabase.auth.updateUser({email:settingsEmail.trim()});setToast(error?error.message:"Проверь новую почту и подтверди изменение адреса.")}}><Save/> Изменить почту</button></section><section className="panel"><h3><Lock/> Изменить пароль</h3><label>Новый пароль<input type="password" minLength="6" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="Минимум 6 символов"/></label><button className="secondary" disabled={newPassword.length<6} onClick={async()=>{const {error}=await supabase.auth.updateUser({password:newPassword});setToast(error?error.message:"Пароль успешно изменён.");if(!error)setNewPassword("")}}><Save/> Сохранить пароль</button></section><section className="panel danger-panel"><h3><LogOut/> Выход из аккаунта</h3><p className="muted">Ты сможешь войти снова с помощью электронной почты и пароля.</p><button className="danger-button" onClick={async()=>{const {error}=await supabase.auth.signOut();if(error)setToast(error.message);else{setPage("feed");setToast("Ты вышел из аккаунта.")}}}><LogOut/> Выйти</button></section></div></main>}
   {page==="session"&&session&&<main className="session container"><button className="back" onClick={()=>setPage("feed")}>← Назад к запросам</button><div className="session-grid"><section className="panel timer-panel"><small>15-МИНУТНАЯ СЕССИЯ</small><h2>Время помогать!</h2><div className="timer">{time}</div><p className="muted">{session.role==="owner"?`Исполнитель: ${session.helperName||"участник"}`:`Задание пользователя ${session.author}`}</p>{<button className="secondary full" disabled={timerBusy||seconds===0} onClick={toggleTimer}>{timerBusy?"Сохраняем…":session.session_paused_at?<><Play/> Продолжить таймер</>:<><Pause/> Пауза таймера</>}</button>}{session.role==="owner"?<button className="primary full" onClick={finish}>Завершить сессию и оценить</button>:<p className="notice">Завершить сессию и оставить отзыв может только создатель задания.</p>}</section><section className="panel chat"><header><Avatar letter={session.role==="owner"?session.helperInitials:session.initials}/><b>{session.role==="owner"?session.helperName:session.author}</b></header><div className="messages">{messages.map(m=><div className={m.mine?"message mine":"message"} key={m.id}>{m.text}</div>)}</div><form onSubmit={send}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Напишите сообщение..."/><button className="primary"><Send/></button></form><small className="muted">Сообщения сохраняются и доступны обоим участникам.</small></section></div></main>}
   {showCreate&&<Modal title="Создать запрос" subtitle="Опиши задачу — сообщество найдёт решение." onClose={()=>setShowCreate(false)}><form onSubmit={addRequest}><label>Заголовок<input name="title" required maxLength="90" placeholder="Например, помогите с Excel"/></label><label>Описание<textarea name="description" required rows="4" maxLength="500" placeholder="Что нужно сделать?"/></label><label>Категория<select name="category">{categories.slice(1).map(c=><option key={c}>{c}</option>)}</select></label><p className="notice">🪙 При публикации резервируется 1 коин. Баланс: {balance}</p><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowCreate(false)}>Отмена</button><button className="primary" disabled={balance<1}>Опубликовать</button></div></form></Modal>}
-  {review&&<Modal title="Как прошла помощь?" subtitle="Оцени совместную работу." onClose={()=>setReview(false)}><div className="star-picker">{[1,2,3,4,5].map(n=><button key={n} className={n<=stars?"on":""} onClick={()=>setStars(n)}>★</button>)}</div><div className="modal-actions"><button className="secondary" onClick={complete}>Позже</button><button className="primary" onClick={complete}>Отправить отзыв</button></div></Modal>}
+  {review&&<Modal title="Как прошла помощь?" subtitle="Оцени совместную работу." onClose={()=>setReview(false)}><div className="star-picker">{[1,2,3,4,5].map(n=><button key={n} className={n<=stars?"on":""} onClick={()=>setStars(n)}>★</button>)}</div><div className="modal-actions"><button className="secondary" onClick={()=>complete(false)}>Завершить без отзыва</button><button className="primary" onClick={()=>complete(true)}>Отправить отзыв</button></div></Modal>}
   {toast&&<div className="toast">{toast}</div>}
   <button className="mobile-add" onClick={()=>setShowCreate(true)} aria-label="Создать запрос"><Plus/></button>
   </>}
