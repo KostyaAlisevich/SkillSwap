@@ -165,6 +165,11 @@ create table if not exists public.user_blocks (
   check (blocker_id <> blocked_id)
 );
 
+alter table public.teacher_lessons
+  add column if not exists guardian_acknowledged boolean not null default false,
+  add column if not exists reminder_24h_sent boolean not null default false,
+  add column if not exists reminder_1h_sent boolean not null default false;
+
 alter table public.request_messages
   add column if not exists read_at timestamptz,
   add column if not exists edited_at timestamptz,
@@ -185,6 +190,14 @@ begin
   end loop;
 end $$;
 
+-- Founder authorization is checked against auth.users, never against a client-supplied email.
+create or replace function public.umlivo_is_founder()
+returns boolean language sql stable security definer set search_path = ''
+as $
+  select exists(select 1 from auth.users u
+    where u.id=auth.uid() and lower(coalesce(u.email,''))='alisevickonstantin@gmail.com');
+$;
+
 drop policy if exists "request_reviews_read" on public.request_reviews;
 create policy "request_reviews_read" on public.request_reviews for select to authenticated using (true);
 drop policy if exists "teacher_applications_read" on public.teacher_applications;
@@ -203,7 +216,16 @@ create policy "follows_read" on public.user_follows for select to authenticated 
 drop policy if exists "notifications_read" on public.notifications;
 create policy "notifications_read" on public.notifications for select to authenticated using (user_id=auth.uid());
 drop policy if exists "academy_read" on public.academy_resources;
-create policy "academy_read" on public.academy_resources for select to authenticated using (is_published);
+create policy "academy_read" on public.academy_resources for select to authenticated using (is_published or public.umlivo_is_founder());
+drop policy if exists "academy_founder_insert" on public.academy_resources;
+create policy "academy_founder_insert" on public.academy_resources for insert to authenticated
+with check (public.umlivo_is_founder() and author_id=auth.uid());
+drop policy if exists "academy_founder_update" on public.academy_resources;
+create policy "academy_founder_update" on public.academy_resources for update to authenticated
+using (public.umlivo_is_founder()) with check (public.umlivo_is_founder());
+drop policy if exists "academy_founder_delete" on public.academy_resources;
+create policy "academy_founder_delete" on public.academy_resources for delete to authenticated
+using (public.umlivo_is_founder());
 drop policy if exists "reports_read" on public.user_reports;
 create policy "reports_read" on public.user_reports for select to authenticated using (reporter_id=auth.uid());
 drop policy if exists "blocks_read" on public.user_blocks;
