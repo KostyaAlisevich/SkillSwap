@@ -66,11 +66,11 @@ export default function App(){
    }catch(error){if(alive)setAuthMessage("Ошибка подключения: "+(error.message||"Failed to fetch"))}
    finally{if(alive)setLoading(false)}
   })();
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
    if(!alive)return;
    const id=session?.user?.id||null;
    setUserId(id);
-   if(id){setProfileReady(false);setSettingsEmail(session.user.email||"");Promise.resolve().then(async()=>{if(alive){await refreshProfile(id);await refreshRequests()}})}
+   if(id){setSettingsEmail(session.user.email||"");if(event==="SIGNED_IN"){setProfileReady(false);Promise.resolve().then(async()=>{if(alive){await refreshProfile(id);await refreshRequests()}})}}
    else{setProfileReady(false);setRequests([]);setBalance(0)}
   });
   return()=>{alive=false;subscription.unsubscribe()};
@@ -113,7 +113,9 @@ export default function App(){
     ?"⏰ Собеседник не ответил 2 минуты. Задание закрыто, тебе начислено 0,5 Time Coin."
     :data.last_activity_by
       ?"⏰ Задание закрыто: прошло 2 минуты без ответа. Награда 0,5 Time Coin начислена собеседнику."
-      :"⏰ Задание закрыто: за 2 минуты никто не отправил сообщение. Награда не начислена.");
+       :"⏰ Задание закрыто: за 2 минуты никто не отправил сообщение. Награда не начислена.");
+  }else if(data.completion_reason==="timer_expired"){
+   setToast("⏱️ Время сессии — 15 минут — истекло. Задание автоматически завершено.");
   }else{
    setToast("Сессия завершена создателем задания.");
   }
@@ -169,9 +171,10 @@ export default function App(){
    if(checking)return;
    checking=true;
    try{
-    await Promise.all(monitoredSessionIds.map(id=>
-     supabase.rpc("check_help_session_inactivity",{p_request_id:id})
-    ));
+    await Promise.all(monitoredSessionIds.map(async id=>{
+     await supabase.rpc("check_help_session_inactivity",{p_request_id:id});
+     await supabase.rpc("check_help_session_expiry",{p_request_id:id});
+    }));
    }finally{checking=false}
   };
   checkInactiveSessions();
