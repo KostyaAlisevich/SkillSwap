@@ -3,7 +3,7 @@ import { ArrowRight, Clock3, Coins, Compass, HeartHandshake, Plus, Search, Send,
 import { supabase } from "./lib/supabase.js";
 
 const categories = ["Все", "Работа и учёба", "Языки", "Дом и хобби", "Технологии", "Творчество", "Другое"];
-function Avatar({letter,src}){return <span className="avatar">{src?<img src={src} alt="" onError={e=>{e.currentTarget.style.display="none"}}/>:letter}</span>}
+function Avatar({letter,src}){return <span className="avatar">{letter}{src?<img src={src} alt="" onError={e=>{e.currentTarget.style.display="none"}}/>:null}</span>}
 function Modal({title,subtitle,onClose,children}){return <div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><section className="modal"><header className="modal-head"><div><small>SKILLSWAP 15</small><h2>{title}</h2><p>{subtitle}</p></div><button className="close" onClick={onClose}><X/></button></header>{children}</section></div>}
 export default function App(){
  const [userId,setUserId]=useState(null);
