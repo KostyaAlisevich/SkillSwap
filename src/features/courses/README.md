@@ -1,18 +1,48 @@
-# Courses feature foundation
+# Umlivo learning workspace
 
-This module is the first data-access layer for the Umlivo 3.0 course system.
+The learning area is being migrated incrementally from the original skill-exchange product. Existing profiles, accounts, requests, XP, coins, teacher records, reviews and messages remain in place.
 
-## Prerequisite
+## Frontend modules
 
-Apply `supabase/migrations/20261220000100_umlivo_learning_foundation.sql` in the Supabase SQL Editor after the existing Umlivo migrations. Do not run the legacy schema files again on a populated project.
+- `CourseCenter.jsx` — course catalogue, course details, teacher editor and enrollment.
+- `courseService.js` — course, lesson and progress operations.
+- `LearningWorkspace.jsx` — learner/teacher dashboard, assessments, certificates, communities, live scheduling/chat, AI tutor and marketplace catalogue.
+- `learningService.js` — Supabase operations for the expanded learning workspace.
 
-## Exports
+## Database setup
 
-- `listPublishedCourses`: catalog query; only published rows are returned by the query and RLS.
-- `getCourseBySlug`: course details, modules, and lesson outline. Lesson bodies are deliberately not selected by this outline query.
-- `createCourseDraft`: creates a draft using the authenticated user's ID. Database RLS verifies that the user is an approved teacher.
-- `submitCourseForReview`: sends an owned draft/rejected course to moderation through a server-side RPC.
-- `enrollInFreeCourse`: server-side enrollment for published free courses only.
-- `completeCourseLesson`: server-side, idempotent lesson completion for enrolled learners.
+Apply the migrations in order in the Supabase SQL Editor:
 
-Paid checkout is intentionally absent. A paid course cannot be purchased until a payment provider, verified webhooks, refund handling, and platform/legal requirements are implemented.
+1. `supabase/migrations/20261220000100_umlivo_learning_foundation.sql`
+2. `supabase/migrations/20261220000200_umlivo_full_learning.sql`
+
+The migrations are additive and do not drop legacy tables or rewrite existing account data. Run them against a backup first. The project owner must verify the assumptions about `profiles(user_id)` and `teachers(user_id)` against the live Supabase schema before applying.
+
+## AI tutor setup
+
+Deploy the Edge Function from the repository root:
+
+```bash
+supabase functions deploy umlivo-ai
+```
+
+Set server-side Supabase Function secrets (never expose these as `VITE_` variables):
+
+```bash
+supabase secrets set AI_API_KEY=YOUR_PROVIDER_KEY
+supabase secrets set AI_BASE_URL=https://api.openai.com/v1
+supabase secrets set AI_MODEL=gpt-4o-mini
+```
+
+For an OpenAI-compatible provider, set its compatible base URL and model name. The Edge Function validates the user's Supabase session, stores private conversation history, and applies a per-user request limit. Provider keys remain server-side.
+
+## Integration boundaries
+
+- Course checkout and payments are intentionally disabled. Paid course prices are display metadata only; no order, payment, coin debit or payout is performed.
+- Live sessions provide scheduling, participant authorization, private meeting-link retrieval and an in-app text chat. A video provider/streaming service is not bundled; a teacher may attach an HTTPS meeting URL.
+- AI answers require the Edge Function deployment and provider secrets above.
+- Certificate issuance is server-checked: all course lessons and all published course tests must be completed/passed. Public verification returns only validity, course title and issue date.
+
+## Verification
+
+Run `npm ci` and `npm run build` from the repository root after changes. A successful frontend build does not prove that the Supabase migrations have been applied or that Edge Function secrets are configured; those require separate project-owner setup and live testing.

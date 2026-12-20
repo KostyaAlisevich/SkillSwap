@@ -1,6 +1,6 @@
 # Umlivo 3.0 — Technical specification
 
-Status: foundation / architecture baseline  
+Status: foundation plus connected learning workspace (migration and provider setup still required)
 Product direction: full learning platform  
 Repository: `KostyaAlisevich/SkillSwap`
 
@@ -139,7 +139,20 @@ Do not move the entire existing app in one change. Extract one feature at a time
 10. Marketplace: free discovery first; payments only after provider and compliance review.
 11. QA and release: migration rehearsal, RLS tests, multi-account tests, mobile/desktop checks, build, staged deployment.
 
-## 8. Acceptance criteria for the foundation
+## 8. Current implementation status
+
+Implemented in the frontend and additive SQL migrations:
+- Course catalogue, course details, teacher draft editor, persisted teacher course list, free enrollment, lesson progress and completion state.
+- Teacher-created single-choice quizzes, server-side grading and pass thresholds.
+- Server-checked course certificates and minimal public verification RPC.
+- Public learning communities with membership and posts.
+- Live-session scheduling, enrollment-gated participation for course sessions, private meeting-link retrieval and participant chat. The video room itself is external; no video provider is bundled.
+- AI tutor conversation history and a Supabase Edge Function that calls an OpenAI-compatible provider. Provider secrets and function deployment are required.
+- Marketplace catalogue for free and paid course listings. Payments, checkout and payouts remain disabled by design.
+
+Not yet verified against the production Supabase project: live schema compatibility, RLS behavior with real accounts, Edge Function deployment/secrets, Realtime configuration and end-to-end browser workflows. A local Vite production build and isolated PostgreSQL-compatible migration execution are useful checks, but they do not replace production integration tests.
+
+## 9. Acceptance criteria for the foundation
 
 - No existing table is dropped or truncated.
 - No existing user ID, profile, XP, level, achievement, coin balance, teacher record, lesson, review, or message is rewritten.
@@ -153,7 +166,7 @@ Do not move the entire existing app in one change. Extract one feature at a time
 - No payment is captured and no client-side balance is treated as a payment.
 - Migration is additive and safe to roll back before application data is created; after data exists, use forward-fix migrations rather than destructive rollback.
 
-## 9. Environment
+## 10. Environment
 
 Existing frontend environment variables:
 - `VITE_SUPABASE_URL`

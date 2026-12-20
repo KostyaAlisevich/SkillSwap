@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, BookOpen, CheckCircle2, Clock3, GraduationCap, Plus, Search, Sparkles, Users, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ArrowLeft, BookOpen, CheckCircle2, GraduationCap, Plus, Search, Sparkles, X } from "lucide-react";
 import { completeCourseLesson, createCourseDraft, createCourseLesson, createCourseModule, enrollInFreeCourse, getCourseById, getCourseLearningState, listPublishedCourses, submitCourseForReview } from "./courseService.js";
+import LearningWorkspace from "./LearningWorkspace.jsx";
 
 const categories = ["all", "Языки", "Технологии", "Работа и учёба", "Творчество", "Другое"];
 const categoryLabel = (value) => value === "all" ? "Все направления" : value;
@@ -33,7 +34,10 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
   const openCourse = async (course) => {
     setDetailLoading(true);
     setSelected({ ...course, modules: [] });
-    try { setSelected(await getCourseById(course.id)); }
+    try {
+      const [detail, state] = await Promise.all([getCourseById(course.id), getCourseLearningState(course.id)]);
+      setSelected(detail); setLearningState(state);
+    }
     catch (e) { onToast?.(e.message || "Не удалось открыть курс."); setSelected(null); }
     finally { setDetailLoading(false); }
   };
@@ -45,8 +49,9 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
       const created = await createCourseDraft(form);
       setShowCreate(false);
       setForm({ title: "", summary: "", description: "", category: "Технологии", level: "beginner", access_type: "free", price: "0" });
-      onToast?.("Черновик курса создан. Добавление уроков — следующий этап редактора.");
+      onToast?.("Черновик курса создан. Теперь добавь разделы и уроки в редакторе.");
       await loadCourses();
+      setLearningState({ isEnrolled: false, completedLessonIds: [] });
       setSelected({ ...created, modules: [] });
     } catch (e) { onToast?.(e.message || "Не удалось создать курс."); }
     finally { setBusy(false); }
@@ -57,7 +62,8 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
     setBusy(true);
     try {
       await enrollInFreeCourse(selected.id);
-      onToast?.("Ты записан на курс. Прогресс будет сохраняться в аккаунте.");
+      await reloadSelected();
+      onToast?.("Ты записан на курс. Уроки и прогресс теперь доступны в аккаунте.");
     } catch (e) { onToast?.(e.message || "Не удалось записаться на курс."); }
     finally { setBusy(false); }
   };
@@ -149,6 +155,7 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
         <div className="course-card-body"><div className="course-card-meta"><span>{levelName(course.level)}</span><span>{course.access_type === "paid" ? "Платный" : "Бесплатный"}</span></div><h3>{course.title}</h3><p>{course.summary || "Практический курс для развития новых навыков."}</p><button className="course-open" onClick={() => openCourse(course)}>Подробнее <span>→</span></button></div>
       </article>)}</div> : <div className="course-empty"><span><BookOpen size={28}/></span><b>Пока нет опубликованных курсов</b><p>Как только преподаватели опубликуют программы, они появятся здесь. Старые аккаунты и история обучения остаются без изменений.</p>{teacherApproved && <button className="primary" onClick={() => setShowCreate(true)}><Plus size={16}/> Создать первый курс</button>}</div>}
     </section>
+    <LearningWorkspace userId={userId} teacherApproved={teacherApproved} onToast={onToast} onOpenCourse={openCourse}/>
     {selected && <div className="course-detail-backdrop" onMouseDown={e => e.target === e.currentTarget && setSelected(null)}><section className="course-detail">
       <button className="course-back" onClick={() => setSelected(null)}><ArrowLeft size={17}/> К каталогу</button>
       {detailLoading ? <div className="course-empty">Загружаем программу…</div> : <>
