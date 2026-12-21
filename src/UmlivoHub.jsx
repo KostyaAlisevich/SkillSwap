@@ -240,7 +240,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
           <label>Контактная почта<input required type="email" value={application.contact_email} onChange={e=>setApplication(v=>({...v,contact_email:e.target.value}))}/></label>
           <label className="guardian-ack"><input required type="checkbox"/> Подтверждаю, что мне исполнилось 18 лет.</label>
           <button className="primary" disabled={busy}>Отправить заявку</button>
-        </form>:<p className="muted">Подать заявку может любой пользователь от 18 лет. Если предыдущая заявка отклонена, можно отправить новую.</p> после 10 отзывов за выполненные задания в ленте со средней оценкой 5.0. Сейчас: {myReviews.length}/10 отзывов, средняя оценка {reviewAverage.toFixed(2)}. Отзывы о занятиях здесь не учитываются.</p>}
+        </form>:<p className="muted">Подать заявку может любой пользователь от 18 лет. Если предыдущая заявка отклонена, можно отправить новую.</p>}
       </section>
     </section>}
 
