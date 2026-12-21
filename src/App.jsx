@@ -116,6 +116,20 @@ export default function App(){
   return()=>{alive=false;subscription.unsubscribe()};
  },[]);
  useEffect(()=>{
+  if(!userId||!supabase){setHubUnreadCount(0);return}
+  let alive=true;
+  const refreshUnread=async()=>{
+   const {count,error}=await supabase.from("notifications").select("id",{count:"exact",head:true}).eq("user_id",userId).eq("is_read",false);
+   if(alive&&!error)setHubUnreadCount(count||0);
+  };
+  refreshUnread();
+  const channel=supabase.channel("umlivo-header-notifications-"+userId)
+   .on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+userId},refreshUnread)
+   .on("postgres_changes",{event:"UPDATE",schema:"public",table:"notifications",filter:"user_id=eq."+userId},refreshUnread)
+   .subscribe();
+  return()=>{alive=false;supabase.removeChannel(channel)};
+ },[userId]);
+ useEffect(()=>{
   let alive=true;
   if(!userId||!supabase){setAdminEnabled(false);return()=>{alive=false}}
   supabase.rpc("is_skill_swap_admin").then(({data,error})=>{if(alive)setAdminEnabled(!error&&Boolean(data))});
