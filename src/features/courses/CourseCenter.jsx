@@ -17,6 +17,7 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [contentCreator, setContentCreator] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -36,6 +37,12 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
     catch (e) { setError(e.message || "Не удалось загрузить каталог."); }
     finally { setLoading(false); }
   };
+
+  useEffect(() => {
+    let active = true;
+    import("../../lib/supabase.js").then(({ supabase }) => supabase.rpc("umlivo_can_create_learning_content")).then(({ data, error }) => { if (active && !error) setContentCreator(Boolean(data)); }).catch(() => {});
+    return () => { active = false; };
+  }, [userId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => loadCourses(), 240);
@@ -143,14 +150,14 @@ export default function CourseCenter({ userId, teacherApproved, onToast }) {
   };
 
   const levelName = (level) => ({ beginner: "Начальный", intermediate: "Средний", advanced: "Продвинутый" })[level] || level;
-  const canEdit = Boolean(teacherApproved && selected?.author_id === userId && ["draft", "rejected"].includes(selected?.status));
+  const canEdit = Boolean(contentCreator && selected?.author_id === userId && ["draft", "rejected"].includes(selected?.status));
 
   return <main className="container course-center">
     <div className="course-heading">
       <div><small>UMLIVO MARKETPLACE</small><h1>Маркетплейс курсов</h1><p>Находи программы обучения, изучай навыки и записывайся на курсы.</p></div>
-      {teacherApproved && <button className="primary" onClick={() => setShowCreate(true)}><Plus size={17}/> Создать курс</button>}
+      {contentCreator && <button className="primary" onClick={() => setShowCreate(true)}><Plus size={17}/> Создать курс</button>}
     </div>
-    <LearningWorkspace userId={userId} teacherApproved={teacherApproved} onToast={onToast} onOpenCourse={openCourse} activeTab={workspaceTab} onTabChange={setWorkspaceTab} requestedTestCourseId={requestedTestCourseId}/>
+    <LearningWorkspace userId={userId} teacherApproved={teacherApproved} contentCreator={contentCreator} onToast={onToast} onOpenCourse={openCourse} activeTab={workspaceTab} onTabChange={setWorkspaceTab} requestedTestCourseId={requestedTestCourseId}/>
     {selected && <div className="course-detail-backdrop" onMouseDown={e => e.target === e.currentTarget && setSelected(null)}><section className="course-detail">
       <button className="course-back" onClick={() => setSelected(null)}><ArrowLeft size={17}/> К каталогу</button>
       {detailLoading ? <div className="course-empty">Загружаем программу…</div> : <>
