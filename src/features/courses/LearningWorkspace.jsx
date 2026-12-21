@@ -13,7 +13,7 @@ const tabs = [
   ["my", "Моё обучение", GraduationCap], ["tests", "Тесты", CircleHelp],
   ["certificates", "Сертификаты", Award], ["community", "Сообщества", Users],
   ["live", "Live-занятия", CalendarClock], ["ai", "AI-репетитор", Bot],
-  ["market", "Маркет", ShoppingBag]
+  ["market", "Маркетплейс", ShoppingBag]
 ];
 const friendlyError = (error) => error?.message || "Не удалось выполнить действие.";
 
@@ -237,7 +237,7 @@ export default function LearningWorkspace({ userId, teacherApproved, onToast, on
 
     {tab === "market" && <div className="learning-panel"><div className="learning-panel-title"><div><h3>Маркетплейс курсов</h3><p>Выбирай учебные программы. Бесплатные курсы доступны для записи.</p></div><ShoppingBag/></div>
       <div className="learning-market-grid">{marketCourses.map(course => <article key={course.id}><span>{course.category}</span><h4>{course.title}</h4><p>{course.summary || "Курс для развития новых навыков."}</p><b>{course.access_type === "paid" ? `${course.price} ${course.currency || "EUR"}` : "Бесплатно"}</b>{course.access_type === "paid" ? <small>Оплата ещё не подключена — покупка недоступна.</small> : <button className="secondary" onClick={() => onOpenCourse?.(course)}>Посмотреть курс</button>}</article>)}</div>
-      {!marketCourses.length && <p className="learning-empty">В каталоге пока нет опубликованных курсов.</p>}
+      {!marketCourses.length && <p className="learning-empty">В маркетплейсе пока нет опубликованных курсов.</p>}
     </div>}
   </section>;
 }
