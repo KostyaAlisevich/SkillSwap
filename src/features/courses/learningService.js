@@ -85,16 +85,7 @@ export async function addQuizQuestion(quizId, prompt, options, correctIndex) {
 }
 
 export async function publishQuiz(quizId) {
-  const { data: questions, error: qError } = await db().from("quiz_questions").select("id").eq("quiz_id", quizId);
-  if (qError) throw qError;
-  if (!questions?.length) throw new Error("Добавь хотя бы один вопрос.");
-  for (const question of questions) {
-    const { data: options, error } = await db().from("quiz_options").select("id,is_correct").eq("question_id", question.id);
-    if (error) throw error;
-    if ((options || []).length < 2) throw new Error("В каждом вопросе должно быть не менее двух вариантов.");
-    if ((options || []).filter(option => option.is_correct).length !== 1) throw new Error("В каждом вопросе должен быть ровно один правильный вариант.");
-  }
-  const { error } = await db().from("quizzes").update({ is_published: true }).eq("id", quizId);
+  const { error } = await db().rpc("umlivo_publish_quiz", { p_quiz_id: quizId });
   if (error) throw error;
   return true;
 }
