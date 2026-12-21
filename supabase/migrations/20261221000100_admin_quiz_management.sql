@@ -54,14 +54,14 @@ begin
   if auth.uid() is null or not public.is_skill_swap_admin() then raise exception 'Доступ только для администраторов'; end if;
   if p_quiz_id is null or length(trim(coalesce(p_title,''))) < 3 or length(p_title)>160 then raise exception 'Проверь название теста'; end if;
   if p_passing_score < 1 or p_passing_score > 100 then raise exception 'Проходной балл должен быть от 1 до 100'; end if;
-  if jsonb_typeof(p_questions) <> 'array' or jsonb_array_length(p_questions)<1 or jsonb_array_length(p_questions)>100 then raise exception 'В тесте должно быть от 1 до 100 вопросов'; end if;
+  if p_questions is null or jsonb_typeof(p_questions) is distinct from 'array' or jsonb_array_length(p_questions)<1 or jsonb_array_length(p_questions)>100 then raise exception 'В тесте должно быть от 1 до 100 вопросов'; end if;
   if not exists(select 1 from public.quizzes where id=p_quiz_id) then raise exception 'Тест не найден'; end if;
   select count(*) into v_attempts from public.quiz_attempts where quiz_id=p_quiz_id;
   update public.quizzes set title=trim(p_title), description=coalesce(p_description,''), passing_score=p_passing_score, updated_at=now() where id=p_quiz_id;
 
   for qrow in select value from jsonb_array_elements(p_questions) loop
     if length(trim(coalesce(qrow->>'prompt',''))) < 3 then raise exception 'Текст каждого вопроса должен содержать минимум 3 символа'; end if;
-    if jsonb_typeof(qrow->'options') <> 'array' or jsonb_array_length(qrow->'options')<2 or jsonb_array_length(qrow->'options')>8 then raise exception 'У каждого вопроса должно быть от 2 до 8 вариантов ответа'; end if;
+    if qrow->'options' is null or jsonb_typeof(qrow->'options') is distinct from 'array' or jsonb_array_length(qrow->'options')<2 or jsonb_array_length(qrow->'options')>8 then raise exception 'У каждого вопроса должно быть от 2 до 8 вариантов ответа'; end if;
     select count(*) into v_correct_count from jsonb_array_elements(qrow->'options') opt where coalesce((opt->>'is_correct')::boolean,false);
     if v_correct_count <> 1 then raise exception 'У каждого вопроса должен быть ровно один правильный ответ'; end if;
 
