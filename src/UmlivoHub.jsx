@@ -6,7 +6,7 @@ const dateLabel = value => value ? new Date(value).toLocaleString("ru-RU", { dat
 const errorText = error => error?.message || "Не удалось выполнить действие.";
 const dateKey = value => { const d=new Date(value); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 
-export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged }) {
+export default function UmlivoHub({ userId, isFounder, teacherApproved, onToast, onBalanceChanged }) {
   const [tab,setTab]=useState("teachers");
   const [teachers,setTeachers]=useState([]);
   const [people,setPeople]=useState([]);
@@ -307,7 +307,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     setBlockedIds(old=>old.includes(id)?old:[...old,id]);onToast?.("Пользователь заблокирован.");
   };
   const unblockUser=async id=>{const {error}=await supabase.rpc("umlivo_block_user",{p_target:id,p_block:false});if(error)return onToast?.(errorText(error));setBlockedIds(old=>old.filter(x=>x!==id));};
-  const isTeacher=teachers.some(t=>t.user_id===userId);
+  const isTeacher=Boolean(teacherApproved)||teachers.some(t=>t.user_id===userId);
   const nav=[["teachers",GraduationCap,"Учителя"],...(isTeacher?[["dashboard",GraduationCap,"Кабинет учителя"]]:[]),["skills",Search,"Навыки"],["leaderboard",Award,"Рейтинг"],["calendar",CalendarDays,"Занятия"],["academy",BookOpen,"Материалы"],["notifications",Bell,"Уведомления"],["safety",ShieldAlert,"Безопасность"],...(isFounder?[["applications",Award,"Заявки"]]:[])];
   const unread=notifications.filter(n=>!n.is_read).length;
   const calendarWeekStart=new Date();
