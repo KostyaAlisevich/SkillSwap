@@ -377,7 +377,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 
 /* Teacher workspace, agenda, rescheduling and homework */
 .teacher-dashboard{display:grid;gap:16px}
-.teacher-metrics,.calendar-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.teacher-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.calendar-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .teacher-metrics article,.calendar-overview>div{display:grid;gap:7px;padding:15px;border:1px solid #e5eaf3;border-radius:14px;background:#fff}
 .teacher-metrics small,.calendar-overview small{font-size:10px;color:#7d8798}
 .teacher-metrics b,.calendar-overview b{font-size:25px;color:#493d7d}
@@ -459,3 +459,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .teacher-profile-stats b{font-size:18px;color:#4d3e89}
 .teacher-profile-stats small{font-size:10px;color:#81889a}
 .teacher-sample-lesson{max-height:240px;overflow:auto;padding:12px;border:1px solid #e8e4f0;border-radius:10px;background:#faf9fd;color:#626b7e;font-size:11px;line-height:1.65;white-space:pre-wrap}
+
+.teacher-student-row a{flex-shrink:0;color:#6857a8;font-size:10px;font-weight:700;text-decoration:none}
+@media(max-width:900px){.teacher-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
