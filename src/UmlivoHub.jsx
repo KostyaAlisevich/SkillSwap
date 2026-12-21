@@ -315,6 +315,17 @@ export default function UmlivoHub({ userId, isFounder, teacherApproved, initialT
   const unblockUser=async id=>{const {error}=await supabase.rpc("umlivo_block_user",{p_target:id,p_block:false});if(error)return onToast?.(errorText(error));setBlockedIds(old=>old.filter(x=>x!==id));};
   const isTeacher=Boolean(teacherApproved)||teachers.some(t=>t.user_id===userId);
   const nav=[["teachers",GraduationCap,"Учителя"],...(isTeacher?[["dashboard",GraduationCap,"Кабинет учителя"]]:[]),["skills",Search,"Навыки"],["leaderboard",Award,"Рейтинг"],["calendar",CalendarDays,"Занятия"],["academy",BookOpen,"Материалы"],["notifications",Bell,"Уведомления"],["safety",ShieldAlert,"Безопасность"],...(isFounder?[["applications",Award,"Заявки"]]:[])];
+  const leaveTeacherRole=async()=>{
+    if(!window.confirm("Снять с себя роль учителя? Профиль исчезнет из каталога, доступ к кабинету и созданию материалов будет закрыт. История занятий и переписка сохранятся."))return;
+    setBusy(true);
+    const {error}=await supabase.rpc("umlivo_leave_teacher_role");
+    setBusy(false);
+    if(error)return onToast?.("Не удалось снять роль учителя: "+errorText(error));
+    setTab("teachers");
+    onToast?.("Роль учителя снята. История занятий сохранена.");
+    await load();
+    onBalanceChanged?.();
+  };
   const unread=notifications.filter(n=>!n.is_read).length;
   const calendarWeekStart=new Date();
   calendarWeekStart.setDate(calendarWeekStart.getDate()-((calendarWeekStart.getDay()+6)%7)+calendarWeekOffset*7);
@@ -369,6 +380,10 @@ export default function UmlivoHub({ userId, isFounder, teacherApproved, initialT
 
     {tab==="dashboard"&&isTeacher&&<section className="hub-section teacher-dashboard">
       <div className="hub-intro"><div><h2>Кабинет учителя</h2><p>Управляй учениками, занятиями и домашними заданиями в одном месте.</p></div><GraduationCap/></div>
+      <div className="panel teacher-dashboard-panel" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:16,flexWrap:"wrap"}}>
+        <div><b>Больше не хочешь преподавать?</b><p className="muted">Ты можешь самостоятельно снять роль. История занятий и переписка останутся в аккаунте.</p></div>
+        <button type="button" className="secondary" disabled={busy} onClick={leaveTeacherRole}><X/> Снять роль учителя</button>
+      </div>
       <div className="teacher-metrics">
         <article><small>Всего занятий</small><b>{lessons.filter(l=>l.teacher_id===userId).length}</b></article>
         <article><small>Новые заявки</small><b>{lessons.filter(l=>l.teacher_id===userId&&l.status==="requested").length}</b></article>
