@@ -6,8 +6,9 @@ const dateLabel = value => value ? new Date(value).toLocaleString("ru-RU", { dat
 const errorText = error => error?.message || "Не удалось выполнить действие.";
 const dateKey = value => { const d=new Date(value); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 
-export default function UmlivoHub({ userId, isFounder, teacherApproved, onToast, onBalanceChanged }) {
+export default function UmlivoHub({ userId, isFounder, teacherApproved, initialTab = "teachers", onToast, onBalanceChanged }) {
   const [tab,setTab]=useState("teachers");
+  useEffect(()=>{ if(initialTab) setTab(initialTab); },[initialTab]);
   const [teachers,setTeachers]=useState([]);
   const [people,setPeople]=useState([]);
   const [followedIds,setFollowedIds]=useState([]);
