@@ -40,6 +40,9 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const [gradingDrafts,setGradingDrafts]=useState({});
   const [rescheduleDrafts,setRescheduleDrafts]=useState({});
   const [expandedAssignments,setExpandedAssignments]=useState({});
+  const [teacherProfile,setTeacherProfile]=useState(null);
+  const [teacherProfileReviews,setTeacherProfileReviews]=useState([]);
+  const [teacherProfileLoading,setTeacherProfileLoading]=useState(false);
 
   const load=async()=>{
     setBusy(true);
@@ -93,6 +96,11 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
         setNotifications(old=>[payload.new,...old.filter(n=>n.id!==payload.new.id)]);
       })
       .on("postgres_changes",{event:"UPDATE",schema:"public",table:"teacher_lessons"},()=>load())
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_reschedule_requests"},()=>load())
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"teacher_lesson_reschedule_requests"},()=>load())
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_assignments"},()=>load())
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_submissions"},()=>load())
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"teacher_lesson_submissions"},()=>load())
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_reviews"},()=>load())
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"request_reviews",filter:"recipient_id=eq."+userId},()=>load())
       .subscribe();
@@ -115,6 +123,12 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       .subscribe();
     return()=>{active=false;supabase.removeChannel(channel)};
   },[chatLesson?.id]);
+  const openTeacherProfile=async teacher=>{
+    setTeacherProfile(teacher);setTeacherProfileReviews([]);setTeacherProfileLoading(true);
+    const {data,error}=await supabase.from("teacher_lesson_reviews").select("rating,comment,created_at,learner_id").eq("teacher_id",teacher.user_id).order("created_at",{ascending:false}).limit(20);
+    if(error)onToast?.("Не удалось загрузить отзывы: "+errorText(error));
+    setTeacherProfileReviews(data||[]);setTeacherProfileLoading(false);
+  };
   const openLessonChat=async lesson=>{
     if(lesson.status!=="confirmed"&&lesson.status!=="completed")return onToast?.("Чат доступен после подтверждения занятия.");
     const otherId=lesson.teacher_id===userId?lesson.learner_id:lesson.teacher_id;
@@ -299,7 +313,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
         <div className="teacher-card-title"><h3>{t.display_name}</h3><span className="teacher-badge"><Award/> Учитель</span></div>
         <b>{t.specialty}</b><p>{t.about}</p>
         <div className="teacher-rating"><Star fill="currentColor"/><strong>{Number(t.rating).toFixed(2)}</strong><span>{t.review_count} отзывов · уровень {t.level}</span></div>
-        <div className="teacher-actions"><button className="primary" onClick={()=>setSelectedTeacher(t)}><CalendarDays/> Записаться</button><button className="secondary" onClick={()=>toggleFollow(t.user_id)}>{followedIds.includes(t.user_id)?"★ В избранном":"☆ В избранное"}</button><button className="secondary" onClick={()=>blockUser(t.user_id)} title="Заблокировать"><ShieldAlert/></button></div>
+        <div className="teacher-actions"><button className="secondary" onClick={()=>openTeacherProfile(t)}>Профиль</button><button className="primary" onClick={()=>setSelectedTeacher(t)}><CalendarDays/> Записаться</button><button className="secondary" onClick={()=>toggleFollow(t.user_id)}>{followedIds.includes(t.user_id)?"★ В избранном":"☆ В избранное"}</button><button className="secondary" onClick={()=>blockUser(t.user_id)} title="Заблокировать"><ShieldAlert/></button></div>
       </article>)}</div>
       {!filteredTeachers.length&&<div className="empty">Пока нет учителей по этому запросу.</div>}
       <section className="panel teacher-apply"><h3>Стать учителем Umlivo</h3>
@@ -383,6 +397,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
 
     {tab==="safety"&&<section className="hub-section"><div className="panel safety-panel"><ShieldAlert/><h2>Безопасность сообщества</h2><p>Если кто-то нарушает правила, сообщи об этом. Жалобы рассматриваются администрацией.</p><h3>Заблокированные пользователи</h3>{blockedIds.map(id=><div className="blocked-user" key={id}><code>{id}</code><button className="secondary" onClick={()=>unblockUser(id)}>Разблокировать</button></div>)}{!blockedIds.length&&<small className="muted">Список пуст.</small>}<form className="hub-form" onSubmit={reportUser}><label>ID пользователя, на которого жалуешься<input required value={reportForm.reported_user_id} onChange={e=>setReportForm(v=>({...v,reported_user_id:e.target.value}))} placeholder="UUID профиля"/></label><label>Что произошло?<textarea required minLength="5" maxLength="1000" value={reportForm.reason} onChange={e=>setReportForm(v=>({...v,reason:e.target.value}))}/></label><button className="primary" disabled={busy}>Отправить жалобу</button></form></div></section>}
 
+    {teacherProfile&&<div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&setTeacherProfile(null)}><section className="modal teacher-profile-modal"><header className="modal-head"><div><small>ПРОФИЛЬ НАСТАВНИКА</small><h2>{teacherProfile.display_name}</h2><p>{teacherProfile.specialty}</p></div><button className="close" onClick={()=>setTeacherProfile(null)}><X/></button></header><div className="teacher-profile-content"><div className="teacher-profile-rating"><Star fill="currentColor/><b>{Number(teacherProfile.rating||0).toFixed(2)}</b><span>{teacherProfile.review_count||0} отзывов</span></div><h3>О преподавателе</h3><p>{teacherProfile.about||"Учитель Umlivo."}</p><h3>Отзывы учеников</h3>{teacherProfileLoading?<p className="muted">Загружаем отзывы…</p>:teacherProfileReviews.length?teacherProfileReviews.map((r,i)=><article className="teacher-profile-review" key={i}><b>{"★".repeat(Number(r.rating||0))}</b><p>{r.comment||"Без комментария"}</p><small>{dateLabel(r.created_at)}</small></article>):<p className="muted">Отзывов пока нет. После завершения занятия ученик сможет оценить урок.</p>}<button className="primary" onClick={()=>{setSelectedTeacher(teacherProfile);setTeacherProfile(null)}}>Записаться к учителю</button></div></section></div>}
     {selectedTeacher&&<div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&setSelectedTeacher(null)}><section className="modal"><header className="modal-head"><div><small>ЗАПИСЬ НА ОБУЧЕНИЕ</small><h2>Заявка к {selectedTeacher.display_name}</h2><p>Предмет: <b>{selectedTeacher.specialty}</b></p></div><button className="close" onClick={()=>setSelectedTeacher(null)}><X/></button></header><form onSubmit={scheduleLesson}><div className="notice">Учитель получит твои контакты и цель обучения. Если он одобрит заявку, то сам назначит дату и время занятия.</div><label>Имя<input required maxLength="60" value={lessonForm.first_name} onChange={e=>setLessonForm(v=>({...v,first_name:e.target.value}))}/></label><label>Фамилия<input required maxLength="60" value={lessonForm.last_name} onChange={e=>setLessonForm(v=>({...v,last_name:e.target.value}))}/></label><label>Почта<input required type="email" maxLength="254" value={lessonForm.email} onChange={e=>setLessonForm(v=>({...v,email:e.target.value}))}/></label><label>Чему хочешь научиться?<textarea required minLength="3" maxLength="1000" value={lessonForm.learning_goal} onChange={e=>setLessonForm(v=>({...v,learning_goal:e.target.value}))} placeholder="Например: хочу изучить основы Python…"/></label><button className="primary" disabled={busy}>Отправить заявку</button></form></section></div>}
     {reviewing&&<div className="overlay"><section className="modal"><header className="modal-head"><div><small>ОТЗЫВ ОБ УЧИТЕЛЕ</small><h2>{reviewing.title}</h2></div><button className="close" onClick={()=>setReviewing(null)}><X/></button></header><form onSubmit={submitReview}><div className="star-picker">{[1,2,3,4,5].map(n=><button type="button" key={n} className={n<=reviewRating?"on":""} onClick={()=>setReviewRating(n)}>★</button>)}</div><label>Комментарий<textarea maxLength="600" value={reviewComment} onChange={e=>setReviewComment(e.target.value)}/></label><button className="primary" disabled={busy}>Отправить отзыв</button></form></section></div>}
     </>}
