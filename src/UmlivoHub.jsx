@@ -374,6 +374,20 @@ export default function UmlivoHub({ userId, isFounder, teacherApproved, onToast,
         <article><small>Предстоящие</small><b>{lessons.filter(l=>l.teacher_id===userId&&l.status==="confirmed"&&l.starts_at&&new Date(l.starts_at)>new Date()).length}</b></article>
         <article><small>Ученики</small><b>{new Set(lessons.filter(l=>l.teacher_id===userId).map(l=>l.learner_id)).size}</b></article><article><small>Завершено</small><b>{lessons.filter(l=>l.teacher_id===userId&&l.status==="completed").length}</b></article>
       </div>
+      <div className="panel teacher-dashboard-panel teacher-performance-panel">
+        <h3>Статистика преподавания</h3>
+        <div className="teacher-performance-grid">
+          <div><small>Домашних заданий выдано</small><b>{assignments.filter(a=>a.teacher_id===userId).length}</b></div>
+          <div><small>Ожидают проверки</small><b>{assignments.filter(a=>a.teacher_id===userId&&a.submission?.status==="submitted").length}</b></div>
+          <div><small>Проверено</small><b>{assignments.filter(a=>a.teacher_id===userId&&a.submission?.status==="reviewed").length}</b></div>
+          <div><small>Возвращено на доработку</small><b>{assignments.filter(a=>a.teacher_id===userId&&a.submission?.status==="returned").length}</b></div>
+        </div>
+        <div className="teacher-performance-progress">
+          <div><b>Доля завершённых занятий</b><strong>{lessons.filter(l=>l.teacher_id===userId).length?Math.round(lessons.filter(l=>l.teacher_id===userId&&l.status==="completed").length/lessons.filter(l=>l.teacher_id===userId).length*100):0}%</strong></div>
+          <div className="teacher-performance-track"><i style={{width:(lessons.filter(l=>l.teacher_id===userId).length?Math.round(lessons.filter(l=>l.teacher_id===userId&&l.status==="completed").length/lessons.filter(l=>l.teacher_id===userId).length*100):0)+"%"}}/></div>
+          <small>Расчёт учитывает все занятия, назначенные тебе, включая ожидающие и отменённые.</small>
+        </div>
+      </div>
       <div className="panel teacher-dashboard-panel"><h3>Ближайшие занятия</h3>
         {lessons.filter(l=>l.teacher_id===userId&&l.status==="confirmed"&&l.starts_at&&new Date(l.starts_at)>new Date()).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)).slice(0,5).map(l=><div className="teacher-agenda-row" key={l.id}><span><CalendarDays/>{dateLabel(l.starts_at)}</span><b>{l.learner_first_name} {l.learner_last_name}</b><small>{l.title}</small></div>)}
         {!lessons.some(l=>l.teacher_id===userId&&l.status==="confirmed"&&l.starts_at&&new Date(l.starts_at)>new Date())&&<p className="muted">Предстоящих занятий пока нет.</p>}
