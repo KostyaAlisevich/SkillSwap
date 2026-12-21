@@ -47,6 +47,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const [lessonNotes,setLessonNotes]=useState([]);
   const [noteDrafts,setNoteDrafts]=useState({});
   const [selectedCalendarDay,setSelectedCalendarDay]=useState(dateKey(new Date()));
+  const [calendarWeekOffset,setCalendarWeekOffset]=useState(0);
 
   const load=async()=>{
     setBusy(true);
@@ -270,6 +271,16 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     onToast?.(reviewRating>=4?"Отзыв сохранён. Учителю начислено 15 Time Coins.":"Спасибо за честную оценку.");
     onBalanceChanged?.();await load();
   };
+  const markAllRead=async()=>{
+    const unreadRows=notifications.filter(n=>!n.is_read);
+    if(!unreadRows.length)return;
+    setBusy(true);
+    const results=await Promise.all(unreadRows.map(n=>supabase.rpc("umlivo_mark_notification_read",{p_notification:n.id})));
+    setBusy(false);
+    const failed=results.find(r=>r.error);
+    if(failed)return onToast?.(errorText(failed.error));
+    setNotifications(old=>old.map(n=>({...n,is_read:true})));
+  };
   const markRead=async note=>{
     const {error}=await supabase.rpc("umlivo_mark_notification_read",{p_notification:note.id});
     if(error)return onToast?.(errorText(error));
@@ -299,6 +310,9 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const isTeacher=teachers.some(t=>t.user_id===userId);
   const nav=[["teachers",GraduationCap,"Учителя"],...(isTeacher?[["dashboard",GraduationCap,"Кабинет учителя"]]:[]),["skills",Search,"Навыки"],["leaderboard",Award,"Рейтинг"],["calendar",CalendarDays,"Занятия"],["academy",BookOpen,"Материалы"],["notifications",Bell,"Уведомления"],["safety",ShieldAlert,"Безопасность"],...(isFounder?[["applications",Award,"Заявки"]]:[])];
   const unread=notifications.filter(n=>!n.is_read).length;
+  const calendarWeekStart=new Date();
+  calendarWeekStart.setDate(calendarWeekStart.getDate()-((calendarWeekStart.getDay()+6)%7)+calendarWeekOffset*7);
+  const calendarWeekDays=Array.from({length:7},(_,i)=>{const d=new Date(calendarWeekStart);d.setDate(d.getDate()+i);return d;});
 
   return <main className="container umlivo-hub">
     {chatLesson ? <section className="lesson-chat-page">
@@ -374,7 +388,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
 
     {tab==="calendar"&&<section className="hub-section"><h2>Расписание и занятия</h2><p className="muted">Заявки, календарь, переносы, домашние задания и история обучения.</p>
       <div className="calendar-overview"><div><small>Ожидают ответа</small><b>{lessons.filter(l=>l.status==="requested"&&l.teacher_id===userId).length}</b></div><div><small>Назначено</small><b>{lessons.filter(l=>l.status==="confirmed").length}</b></div><div><small>Завершено</small><b>{lessons.filter(l=>l.status==="completed").length}</b></div><div><small>Домашние задания</small><b>{assignments.length}</b></div></div>
-      <div className="calendar-week"><div className="calendar-week-heading"><b>Неделя</b><small>Выбери день, чтобы посмотреть занятия</small></div><div className="calendar-week-days">{Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7)+i);const key=dateKey(d);const count=lessons.filter(l=>l.starts_at&&dateKey(l.starts_at)===key&&l.status==="confirmed").length;return <button type="button" key={key} className={selectedCalendarDay===key?"active":""} onClick={()=>setSelectedCalendarDay(key)}><small>{d.toLocaleDateString("ru-RU",{weekday:"short"})}</small><b>{d.getDate()}</b>{count>0&&<i>{count}</i>}</button>})}</div><div className="calendar-day-agenda"><b>{new Date(selectedCalendarDay+"T12:00:00").toLocaleDateString("ru-RU",{day:"numeric",month:"long"})}</b>{lessons.filter(l=>l.starts_at&&dateKey(l.starts_at)===selectedCalendarDay&&l.status==="confirmed").map(l=><span key={l.id}>{new Date(l.starts_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})} · {l.title}</span>)}{!lessons.some(l=>l.starts_at&&dateKey(l.starts_at)===selectedCalendarDay&&l.status==="confirmed")&&<small>На этот день занятий нет.</small>}</div></div>
+      <div className="calendar-week"><div className="calendar-week-heading"><b>Неделя</b><div className="calendar-week-controls"><button type="button" onClick={()=>{setCalendarWeekOffset(v=>v-1);const d=new Date(calendarWeekStart);d.setDate(d.getDate()-7);setSelectedCalendarDay(dateKey(d));}}>‹</button><small>{calendarWeekStart.toLocaleDateString("ru-RU",{day:"numeric",month:"long"})} — {calendarWeekDays[6].toLocaleDateString("ru-RU",{day:"numeric",month:"long"})}</small><button type="button" onClick={()=>{setCalendarWeekOffset(v=>v+1);const d=new Date(calendarWeekStart);d.setDate(d.getDate()+7);setSelectedCalendarDay(dateKey(d));}}>›</button></div></div><div className="calendar-week-days">{calendarWeekDays.map(d=>{const key=dateKey(d);const count=lessons.filter(l=>l.starts_at&&dateKey(l.starts_at)===key&&l.status==="confirmed").length;return <button type="button" key={key} className={selectedCalendarDay===key?"active":""} onClick={()=>setSelectedCalendarDay(key)}><small>{d.toLocaleDateString("ru-RU",{weekday:"short"})}</small><b>{d.getDate()}</b>{count>0&&<i>{count}</i>}</button>})}</div><div className="calendar-day-agenda"><b>{new Date(selectedCalendarDay+"T12:00:00").toLocaleDateString("ru-RU",{day:"numeric",month:"long"})}</b>{lessons.filter(l=>l.starts_at&&dateKey(l.starts_at)===selectedCalendarDay&&l.status==="confirmed").map(l=><span key={l.id}>{new Date(l.starts_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})} · {l.title}</span>)}{!lessons.some(l=>l.starts_at&&dateKey(l.starts_at)===selectedCalendarDay&&l.status==="confirmed")&&<small>На этот день занятий нет.</small>}</div></div>
       <div className="lesson-list">{lessons.map(l=><article className="panel lesson-card" key={l.id}><div><small>{l.teacher_id===userId?"Ты — учитель":"Ты — ученик"}</small><h3>{l.title}</h3><p>{l.details}</p>{l.starts_at?<b>{dateLabel(l.starts_at)} · {l.duration_minutes} минут</b>:<b>Учитель ещё не назначил время</b>}<span className={"lesson-status "+l.status}>{({requested:"Ожидает ответа учителя",confirmed:"Подтверждено и назначено",completed:"Завершено",cancelled:"Отменено",declined:"Отклонено"})[l.status]}</span></div><div className="lesson-actions">
         {l.teacher_id===userId&&l.status==="requested"&&<div className="teacher-request-review">
           <div className="student-contact"><b>{l.learner_first_name} {l.learner_last_name}</b><a href={"mailto:"+l.learner_email}>{l.learner_email}</a><p><strong>Хочет изучить:</strong> {l.learning_goal||l.details}</p></div>
@@ -410,7 +424,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       {isFounder&&<form className="panel hub-form academy-publish" onSubmit={publishResource}><h3>Добавить учебный материал</h3><label>Название<input required value={academyForm.title} onChange={e=>setAcademyForm(v=>({...v,title:e.target.value}))}/></label><label>Описание<textarea value={academyForm.description} onChange={e=>setAcademyForm(v=>({...v,description:e.target.value}))}/></label><label>Категория<input value={academyForm.category} onChange={e=>setAcademyForm(v=>({...v,category:e.target.value}))}/></label><label>Ссылка на материал<input required type="url" value={academyForm.resource_url} onChange={e=>setAcademyForm(v=>({...v,resource_url:e.target.value}))}/></label><button className="primary" disabled={busy}>Опубликовать</button></form>}
     </section>}
 
-    {tab==="notifications"&&<section className="panel hub-section"><h2>Уведомления</h2>{notifications.map(n=><article className={"hub-notification "+(n.is_read?"read":"unread")} key={n.id}><div><b>{n.title}</b><p>{n.body}</p><small>{dateLabel(n.created_at)}</small></div>{!n.is_read&&<button className="secondary" onClick={()=>markRead(n)}>Прочитано</button>}</article>)}{!notifications.length&&<div className="empty">Уведомлений пока нет.</div>}</section>}
+    {tab==="notifications"&&<section className="panel hub-section"><div className="hub-intro"><div><h2>Уведомления</h2><p>{unread?unread+" непрочитанных":"Все уведомления прочитаны"}</p></div>{unread>0&&<button className="secondary" disabled={busy} onClick={markAllRead}>Прочитать все</button>}</div>{notifications.map(n=><article className={"hub-notification "+(n.is_read?"read":"unread")} key={n.id}><div><b>{n.title}</b><p>{n.body}</p><small>{dateLabel(n.created_at)}</small></div>{!n.is_read&&<button className="secondary" onClick={()=>markRead(n)}>Прочитано</button>}</article>)}{!notifications.length&&<div className="empty">Уведомлений пока нет.</div>}</section>}
 
     {tab==="safety"&&<section className="hub-section"><div className="panel safety-panel"><ShieldAlert/><h2>Безопасность сообщества</h2><p>Если кто-то нарушает правила, сообщи об этом. Жалобы рассматриваются администрацией.</p><h3>Заблокированные пользователи</h3>{blockedIds.map(id=><div className="blocked-user" key={id}><code>{id}</code><button className="secondary" onClick={()=>unblockUser(id)}>Разблокировать</button></div>)}{!blockedIds.length&&<small className="muted">Список пуст.</small>}<form className="hub-form" onSubmit={reportUser}><label>ID пользователя, на которого жалуешься<input required value={reportForm.reported_user_id} onChange={e=>setReportForm(v=>({...v,reported_user_id:e.target.value}))} placeholder="UUID профиля"/></label><label>Что произошло?<textarea required minLength="5" maxLength="1000" value={reportForm.reason} onChange={e=>setReportForm(v=>({...v,reason:e.target.value}))}/></label><button className="primary" disabled={busy}>Отправить жалобу</button></form></div></section>}
 
