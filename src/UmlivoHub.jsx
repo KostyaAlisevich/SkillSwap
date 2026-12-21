@@ -21,7 +21,8 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const [selectedTeacher,setSelectedTeacher]=useState(null);
   const [busy,setBusy]=useState(false);
   const [application,setApplication]=useState({first_name:"",last_name:"",age:"",specialty:"",about:"",strengths:"",experience:"",sample_lesson:"",contact_email:""});
-  const [lessonForm,setLessonForm]=useState({title:"",details:"",starts_at:"",duration_minutes:30,guardian_acknowledged:false});
+  const [lessonForm,setLessonForm]=useState({first_name:"",last_name:"",email:"",learning_goal:""});
+  const [scheduleDrafts,setScheduleDrafts]=useState({});
   const [reviewing,setReviewing]=useState(null);
   const [reviewRating,setReviewRating]=useState(5);
   const [reviewComment,setReviewComment]=useState("");
@@ -137,17 +138,28 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     await load();
   };
   const scheduleLesson=async e=>{
-    e.preventDefault();
-    if(!selectedTeacher)return;
+    e.preventDefault();if(!selectedTeacher)return;
     setBusy(true);
-    const {error}=await supabase.rpc("umlivo_schedule_teacher_lesson",{
-      p_teacher_id:selectedTeacher.user_id,p_title:lessonForm.title,p_details:lessonForm.details,
-      p_starts_at:new Date(lessonForm.starts_at).toISOString(),p_duration:Number(lessonForm.duration_minutes),p_guardian_ack:lessonForm.guardian_acknowledged
+    const {error}=await supabase.rpc("umlivo_request_teacher_lesson",{
+      p_teacher_id:selectedTeacher.user_id,p_first_name:lessonForm.first_name,p_last_name:lessonForm.last_name,
+      p_email:lessonForm.email,p_learning_goal:lessonForm.learning_goal
     });
-    setBusy(false);
-    if(error)return onToast?.(errorText(error));
-    setSelectedTeacher(null);setLessonForm({title:"",details:"",starts_at:"",duration_minutes:30,guardian_acknowledged:false});
-    onToast?.("Запрос на занятие отправлен учителю.");
+    setBusy(false);if(error)return onToast?.(errorText(error));
+    setSelectedTeacher(null);setLessonForm({first_name:"",last_name:"",email:"",learning_goal:""});
+    onToast?.("Заявка отправлена учителю. Он свяжется с тобой через Umlivo.");
+    await load();
+  };
+  const decideLesson=async(lesson,approve)=>{
+    const draft=scheduleDrafts[lesson.id]||{starts_at:"",duration_minutes:30};
+    if(approve&&!draft.starts_at)return onToast?.("Сначала укажи дату и время занятия.");
+    setBusy(true);
+    const {error}=await supabase.rpc("umlivo_teacher_decide_lesson",{
+      p_lesson_id:lesson.id,p_approve:approve,
+      p_starts_at:approve?new Date(draft.starts_at).toISOString():null,
+      p_duration:approve?Number(draft.duration_minutes):30
+    });
+    setBusy(false);if(error)return onToast?.(errorText(error));
+    onToast?.(approve?"Заявка одобрена, расписание отправлено ученику.":"Заявка отклонена.");
     await load();
   };
   const updateLesson=async(lesson,status)=>{
@@ -248,8 +260,13 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     {tab==="leaderboard"&&<section className="panel hub-section"><h2>Рейтинг участников</h2><p className="muted">Опыт начисляется за завершённую помощь и обучение.</p><div className="leaderboard-list">{[...people].sort((a,b)=>Number(b.xp||0)-Number(a.xp||0)).slice(0,20).map((p,i)=><article className="leaderboard-row" key={p.user_id}><strong>{i+1}</strong><span>{p.display_name}</span><small>Уровень {p.level}</small><b>{p.xp} XP</b></article>)}</div></section>}
     {tab==="applications"&&isFounder&&<section className="panel hub-section"><h2>Заявки на статус учителя</h2>{applications.map(app=><article className="application-card" key={app.id}><div><b>{app.first_name} {app.last_name} · {app.age} лет</b><small>{app.specialty} · {app.contact_email}</small><p>{app.about}</p><p><b>Знания и навыки:</b> {app.strengths}</p><p><b>Опыт:</b> {app.experience||"Не указан"}</p><p><b>Пример урока:</b></p><div className="application-sample">{app.sample_lesson||"Не приложен"}</div><small>Подана: {dateLabel(app.created_at)}</small></div><div className="application-actions"><input value={rejectReasons[app.id]||""} onChange={e=>setRejectReasons(v=>({...v,[app.id]:e.target.value}))} placeholder="Причина отказа (если нужен отказ)"/><button className="primary" disabled={busy} onClick={()=>decideApplication(app,true)}><Check/> Одобрить</button><button className="secondary" disabled={busy} onClick={()=>decideApplication(app,false)}><X/> Отклонить</button></div></article>)}{!applications.length&&<div className="empty">Новых заявок нет.</div>}</section>}
 
-    {tab==="calendar"&&<section className="hub-section"><h2>Мои занятия</h2><p className="muted">Запросы на занятия, подтверждённые встречи и история обучения.</p><div className="lesson-list">{lessons.map(l=><article className="panel lesson-card" key={l.id}><div><small>{l.teacher_id===userId?"Ты — учитель":"Ты — ученик"}</small><h3>{l.title}</h3><p>{l.details}</p><b>{dateLabel(l.starts_at)} · {l.duration_minutes} минут</b><span className={"lesson-status "+l.status}>{({requested:"Ожидает подтверждения",confirmed:"Подтверждено",completed:"Завершено",cancelled:"Отменено"})[l.status]}</span></div><div className="lesson-actions">
-        {l.teacher_id===userId&&l.status==="requested"&&<button className="primary" disabled={busy} onClick={()=>updateLesson(l,"confirmed")}>Подтвердить</button>}
+    {tab==="calendar"&&<section className="hub-section"><h2>Мои занятия</h2><p className="muted">Запросы на занятия, подтверждённые встречи и история обучения.</p><div className="lesson-list">{lessons.map(l=><article className="panel lesson-card" key={l.id}><div><small>{l.teacher_id===userId?"Ты — учитель":"Ты — ученик"}</small><h3>{l.title}</h3><p>{l.details}</p>{l.starts_at?<b>{dateLabel(l.starts_at)} · {l.duration_minutes} минут</b>:<b>Учитель ещё не назначил время</b>}<span className={"lesson-status "+l.status}>{({requested:"Ожидает ответа учителя",confirmed:"Подтверждено и назначено",completed:"Завершено",cancelled:"Отменено",declined:"Отклонено"})[l.status]}</span></div><div className="lesson-actions">
+        {l.teacher_id===userId&&l.status==="requested"&&<div className="teacher-request-review">
+          <div className="student-contact"><b>{l.learner_first_name} {l.learner_last_name}</b><a href={"mailto:"+l.learner_email}>{l.learner_email}</a><p><strong>Хочет изучить:</strong> {l.learning_goal||l.details}</p></div>
+          <label>Дата и время занятия<input type="datetime-local" min={new Date(Date.now()+60000).toISOString().slice(0,16)} value={(scheduleDrafts[l.id]||{}).starts_at||""} onChange={e=>setScheduleDrafts(v=>({...v,[l.id]:{...(v[l.id]||{}),starts_at:e.target.value}}))}/></label>
+          <label>Длительность<select value={(scheduleDrafts[l.id]||{}).duration_minutes||30} onChange={e=>setScheduleDrafts(v=>({...v,[l.id]:{...(v[l.id]||{}),duration_minutes:e.target.value}}))}><option value="15">15 минут</option><option value="30">30 минут</option><option value="45">45 минут</option><option value="60">1 час</option><option value="90">1,5 часа</option></select></label>
+          <div className="lesson-actions"><button className="primary" disabled={busy} onClick={()=>decideLesson(l,true)}><Check/> Одобрить и назначить</button><button className="secondary" disabled={busy} onClick={()=>decideLesson(l,false)}><X/> Отклонить</button></div>
+        </div>}
         {(l.teacher_id===userId||l.learner_id===userId)&&l.status==="confirmed"&&<button className="primary" onClick={()=>openLessonChat(l)}><Send/> Написать {l.teacher_id===userId?"ученику":"учителю"}</button>}{l.teacher_id===userId&&l.status==="confirmed"&&<button className="secondary" disabled={busy} onClick={()=>updateLesson(l,"completed")}>Завершить</button>}{(l.teacher_id===userId||l.learner_id===userId)&&l.status==="completed"&&<button className="secondary" onClick={()=>openLessonChat(l)}><Send/> Переписка</button>}
         {l.learner_id===userId&&l.status==="completed"&&!reviewedLessonIds.includes(l.id)&&<button className="secondary" onClick={()=>setReviewing(l)}><Star/> Оценить</button>}
         {reviewedLessonIds.includes(l.id)&&<span className="lesson-status completed">Отзыв оставлен</span>}{(l.status==="requested"||l.status==="confirmed")&&<button className="secondary" disabled={busy} onClick={()=>updateLesson(l,"cancelled")}>Отменить</button>}
@@ -263,7 +280,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
 
     {tab==="safety"&&<section className="hub-section"><div className="panel safety-panel"><ShieldAlert/><h2>Безопасность сообщества</h2><p>Если кто-то нарушает правила, сообщи об этом. Жалобы рассматриваются администрацией.</p><h3>Заблокированные пользователи</h3>{blockedIds.map(id=><div className="blocked-user" key={id}><code>{id}</code><button className="secondary" onClick={()=>unblockUser(id)}>Разблокировать</button></div>)}{!blockedIds.length&&<small className="muted">Список пуст.</small>}<form className="hub-form" onSubmit={reportUser}><label>ID пользователя, на которого жалуешься<input required value={reportForm.reported_user_id} onChange={e=>setReportForm(v=>({...v,reported_user_id:e.target.value}))} placeholder="UUID профиля"/></label><label>Что произошло?<textarea required minLength="5" maxLength="1000" value={reportForm.reason} onChange={e=>setReportForm(v=>({...v,reason:e.target.value}))}/></label><button className="primary" disabled={busy}>Отправить жалобу</button></form></div></section>}
 
-    {selectedTeacher&&<div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&setSelectedTeacher(null)}><section className="modal"><header className="modal-head"><div><small>UMLIVO TEACHER</small><h2>Запись к {selectedTeacher.display_name}</h2><p>{selectedTeacher.specialty}</p></div><button className="close" onClick={()=>setSelectedTeacher(null)}><X/></button></header><form onSubmit={scheduleLesson}><label>Тема занятия<input required minLength="3" maxLength="100" value={lessonForm.title} onChange={e=>setLessonForm(v=>({...v,title:e.target.value}))}/></label><label>Что хочешь изучить?<textarea maxLength="1000" value={lessonForm.details} onChange={e=>setLessonForm(v=>({...v,details:e.target.value}))}/></label><label>Дата и время<input required type="datetime-local" min={new Date(Date.now()+60000).toISOString().slice(0,16)} value={lessonForm.starts_at} onChange={e=>setLessonForm(v=>({...v,starts_at:e.target.value}))}/></label><label className="guardian-ack"><input required type="checkbox" checked={lessonForm.guardian_acknowledged} onChange={e=>setLessonForm(v=>({...v,guardian_acknowledged:e.target.checked}))}/> Я ознакомился(ась) с правилами безопасного общения и при необходимости согласовал(а) занятие с родителем или опекуном.</label><label>Длительность<select value={lessonForm.duration_minutes} onChange={e=>setLessonForm(v=>({...v,duration_minutes:e.target.value}))}><option value="15">15 минут</option><option value="30">30 минут</option><option value="45">45 минут</option><option value="60">1 час</option><option value="90">1,5 часа</option></select></label><button className="primary" disabled={busy}>Отправить запрос</button></form></section></div>}
+    {selectedTeacher&&<div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&setSelectedTeacher(null)}><section className="modal"><header className="modal-head"><div><small>ЗАПИСЬ НА ОБУЧЕНИЕ</small><h2>Заявка к {selectedTeacher.display_name}</h2><p>Предмет: <b>{selectedTeacher.specialty}</b></p></div><button className="close" onClick={()=>setSelectedTeacher(null)}><X/></button></header><form onSubmit={scheduleLesson}><div className="notice">Учитель получит твои контакты и цель обучения. Если он одобрит заявку, то сам назначит дату и время занятия.</div><label>Имя<input required maxLength="60" value={lessonForm.first_name} onChange={e=>setLessonForm(v=>({...v,first_name:e.target.value}))}/></label><label>Фамилия<input required maxLength="60" value={lessonForm.last_name} onChange={e=>setLessonForm(v=>({...v,last_name:e.target.value}))}/></label><label>Почта<input required type="email" maxLength="254" value={lessonForm.email} onChange={e=>setLessonForm(v=>({...v,email:e.target.value}))}/></label><label>Чему хочешь научиться?<textarea required minLength="3" maxLength="1000" value={lessonForm.learning_goal} onChange={e=>setLessonForm(v=>({...v,learning_goal:e.target.value}))} placeholder="Например: хочу изучить основы Python…"/></label><button className="primary" disabled={busy}>Отправить заявку</button></form></section></div>}
     {reviewing&&<div className="overlay"><section className="modal"><header className="modal-head"><div><small>ОТЗЫВ ОБ УЧИТЕЛЕ</small><h2>{reviewing.title}</h2></div><button className="close" onClick={()=>setReviewing(null)}><X/></button></header><form onSubmit={submitReview}><div className="star-picker">{[1,2,3,4,5].map(n=><button type="button" key={n} className={n<=reviewRating?"on":""} onClick={()=>setReviewRating(n)}>★</button>)}</div><label>Комментарий<textarea maxLength="600" value={reviewComment} onChange={e=>setReviewComment(e.target.value)}/></label><button className="primary" disabled={busy}>Отправить отзыв</button></form></section></div>}
     </>}
   </main>;
