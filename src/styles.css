@@ -448,3 +448,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .lesson-private-note label{display:grid;gap:6px;color:#55776e;font-size:10px;font-weight:700}
 .lesson-private-note textarea{width:100%;min-height:70px;resize:vertical;padding:10px 11px;border:1px solid #dcebe7;border-radius:9px;background:#fff;color:#405c55;font:inherit;font-size:11px}
 @media(max-width:560px){.calendar-week{padding:10px}.calendar-week-days{gap:4px}.calendar-week-days button{padding:8px 2px}.calendar-week-days button b{font-size:15px}.calendar-week-heading{align-items:flex-start;flex-direction:column}}
+
+
+.calendar-week-controls{display:flex;align-items:center;gap:8px}
+.calendar-week-controls button{width:27px;height:27px;border:1px solid #e7e3f1;border-radius:8px;background:#fff;color:#5e4ca0;font-size:18px;line-height:1}
