@@ -99,6 +99,7 @@ begin
   end loop;
 
   if v_attempts=0 then
+    delete from public.quiz_options where question_id in (select id from public.quiz_questions where quiz_id=p_quiz_id and not(id=any(v_seen_questions)));
     delete from public.quiz_questions where quiz_id=p_quiz_id and not(id=any(v_seen_questions));
   elsif exists(select 1 from public.quiz_questions where quiz_id=p_quiz_id and not(id=any(v_seen_questions))) then
     raise exception 'Нельзя удалять вопросы из теста, по которому уже есть попытки. Измени текст или варианты ответа вместо удаления.';
