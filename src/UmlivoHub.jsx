@@ -4,6 +4,7 @@ import { Bell, BookOpen, CalendarDays, GraduationCap, Search, Star, Check, X, Se
 
 const dateLabel = value => value ? new Date(value).toLocaleString("ru-RU", { dateStyle:"medium", timeStyle:"short" }) : "—";
 const errorText = error => error?.message || "Не удалось выполнить действие.";
+const dateKey = value => { const d=new Date(value); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 
 export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged }) {
   const [tab,setTab]=useState("teachers");
@@ -43,6 +44,9 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const [teacherProfile,setTeacherProfile]=useState(null);
   const [teacherProfileReviews,setTeacherProfileReviews]=useState([]);
   const [teacherProfileLoading,setTeacherProfileLoading]=useState(false);
+  const [lessonNotes,setLessonNotes]=useState([]);
+  const [noteDrafts,setNoteDrafts]=useState({});
+  const [selectedCalendarDay,setSelectedCalendarDay]=useState(dateKey(new Date()));
 
   const load=async()=>{
     setBusy(true);
@@ -69,19 +73,22 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     setNotifications(notes.data||[]);
     const lessonIds=(lessonRows.data||[]).map(l=>l.id);
     if(lessonIds.length){
-      const [assignmentRows,rescheduleRows]=await Promise.all([
+      const [assignmentRows,rescheduleRows,noteRows]=await Promise.all([
         supabase.from("teacher_lesson_assignments").select("*").in("lesson_id",lessonIds).order("created_at",{ascending:false}),
-        supabase.from("teacher_lesson_reschedule_requests").select("*").in("lesson_id",lessonIds).order("created_at",{ascending:false})
+        supabase.from("teacher_lesson_reschedule_requests").select("*").in("lesson_id",lessonIds).order("created_at",{ascending:false}),
+        supabase.from("teacher_lesson_notes").select("*").in("lesson_id",lessonIds).eq("author_id",userId)
       ]);
       const assignmentData=assignmentRows.data||[];
       setAssignments(assignmentData);
       setRescheduleRequests(rescheduleRows.data||[]);
+      setLessonNotes(noteRows.data||[]);
+      setNoteDrafts(Object.fromEntries((noteRows.data||[]).map(n=>[n.lesson_id,n.body])));
       const assignmentIds=assignmentData.map(a=>a.id);
       if(assignmentIds.length){
         const {data:submissionRows}=await supabase.from("teacher_lesson_submissions").select("*").in("assignment_id",assignmentIds);
         setAssignments(assignmentData.map(a=>({...a,submission:(submissionRows||[]).find(s=>s.assignment_id===a.id)||null})));
       }
-    } else { setAssignments([]); setRescheduleRequests([]); }
+    } else { setAssignments([]); setRescheduleRequests([]); setLessonNotes([]); setNoteDrafts({}); }
     setResources(academy.data||[]);
     setPeople(profiles.data||[]);
     setFollowedIds((follows.data||[]).map(x=>x.followed_id));
@@ -101,6 +108,8 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_assignments"},()=>load())
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_submissions"},()=>load())
       .on("postgres_changes",{event:"UPDATE",schema:"public",table:"teacher_lesson_submissions"},()=>load())
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_notes",filter:"author_id=eq."+userId},()=>load())
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"teacher_lesson_notes",filter:"author_id=eq."+userId},()=>load())
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"teacher_lesson_reviews"},()=>load())
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"request_reviews",filter:"recipient_id=eq."+userId},()=>load())
       .subscribe();
@@ -206,6 +215,12 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     if(error)return onToast?.(errorText(error));
     onToast?.("Статус занятия обновлён.");
     await load();
+  };
+  const saveLessonNote=async lesson=>{
+    setBusy(true);
+    const {error}=await supabase.rpc("umlivo_save_teacher_lesson_note",{p_lesson_id:lesson.id,p_note:noteDrafts[lesson.id]||""});
+    setBusy(false);if(error)return onToast?.(errorText(error));
+    onToast?.("Личная заметка сохранена.");
   };
   const createAssignment=async(lesson)=>{
     const draft=assignmentDrafts[lesson.id]||{};
@@ -359,6 +374,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
 
     {tab==="calendar"&&<section className="hub-section"><h2>Расписание и занятия</h2><p className="muted">Заявки, календарь, переносы, домашние задания и история обучения.</p>
       <div className="calendar-overview"><div><small>Ожидают ответа</small><b>{lessons.filter(l=>l.status==="requested"&&l.teacher_id===userId).length}</b></div><div><small>Назначено</small><b>{lessons.filter(l=>l.status==="confirmed").length}</b></div><div><small>Завершено</small><b>{lessons.filter(l=>l.status==="completed").length}</b></div><div><small>Домашние задания</small><b>{assignments.length}</b></div></div>
+      <div className="calendar-week"><div className="calendar-week-heading"><b>Неделя</b><small>Выбери день, чтобы посмотреть занятия</small></div><div className="calendar-week-days">{Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7)+i);const key=dateKey(d);const count=lessons.filter(l=>l.starts_at&&dateKey(l.starts_at)===key&&l.status==="confirmed").length;return <button type="button" key={key} className={selectedCalendarDay===key?"active":""} onClick={()=>setSelectedCalendarDay(key)}><small>{d.toLocaleDateString("ru-RU",{weekday:"short"})}</small><b>{d.getDate()}</b>{count>0&&<i>{count}</i>}</button>})}</div><div className="calendar-day-agenda"><b>{new Date(selectedCalendarDay+"T12:00:00").toLocaleDateString("ru-RU",{day:"numeric",month:"long"})}</b>{lessons.filter(l=>l.starts_at&&dateKey(l.starts_at)===selectedCalendarDay&&l.status==="confirmed").map(l=><span key={l.id}>{new Date(l.starts_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})} · {l.title}</span>)}{!lessons.some(l=>l.starts_at&&dateKey(l.starts_at)===selectedCalendarDay&&l.status==="confirmed")&&<small>На этот день занятий нет.</small>}</div></div>
       <div className="lesson-list">{lessons.map(l=><article className="panel lesson-card" key={l.id}><div><small>{l.teacher_id===userId?"Ты — учитель":"Ты — ученик"}</small><h3>{l.title}</h3><p>{l.details}</p>{l.starts_at?<b>{dateLabel(l.starts_at)} · {l.duration_minutes} минут</b>:<b>Учитель ещё не назначил время</b>}<span className={"lesson-status "+l.status}>{({requested:"Ожидает ответа учителя",confirmed:"Подтверждено и назначено",completed:"Завершено",cancelled:"Отменено",declined:"Отклонено"})[l.status]}</span></div><div className="lesson-actions">
         {l.teacher_id===userId&&l.status==="requested"&&<div className="teacher-request-review">
           <div className="student-contact"><b>{l.learner_first_name} {l.learner_last_name}</b><a href={"mailto:"+l.learner_email}>{l.learner_email}</a><p><strong>Хочет изучить:</strong> {l.learning_goal||l.details}</p></div>
@@ -376,6 +392,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
           <button className="secondary" disabled={busy||rescheduleRequests.some(r=>r.lesson_id===l.id&&r.status==="pending")} onClick={()=>requestReschedule(l)}>Предложить перенос</button>
         </div>}
         {rescheduleRequests.filter(r=>r.lesson_id===l.id&&r.status==="pending").map(r=><div className="reschedule-card" key={r.id}><b>Предложение о переносе</b><span>{dateLabel(r.proposed_start)} · {r.duration_minutes} мин.</span>{r.reason&&<small>{r.reason}</small>}{r.requested_by!==userId&&<div><button className="primary" disabled={busy} onClick={()=>decideReschedule(r,true)}>Подтвердить</button><button className="secondary" disabled={busy} onClick={()=>decideReschedule(r,false)}>Отклонить</button></div>}</div>)}
+        {["confirmed","completed"].includes(l.status)&&<div className="lesson-private-note"><label>Моя личная заметка по занятию<textarea maxLength="10000" value={noteDrafts[l.id]||""} onChange={e=>setNoteDrafts(v=>({...v,[l.id]:e.target.value}))} placeholder="Запиши, что нужно повторить, вопросы учителю и важные выводы…"/></label><button className="secondary" disabled={busy} onClick={()=>saveLessonNote(l)}>Сохранить заметку</button></div>}
         {["confirmed","completed"].includes(l.status)&&<div className="lesson-assignment-area">
           <button className="secondary" onClick={()=>setExpandedAssignments(v=>({...v,[l.id]:!v[l.id]}))}><BookOpen/> Домашние задания ({assignments.filter(a=>a.lesson_id===l.id).length})</button>
           {expandedAssignments[l.id]&&<div className="lesson-assignment-list">
