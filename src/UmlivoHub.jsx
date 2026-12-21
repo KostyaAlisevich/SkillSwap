@@ -376,7 +376,7 @@ export default function UmlivoHub({ userId, isFounder, teacherApproved, onToast,
       </div>
       <div className="panel teacher-dashboard-panel teacher-performance-panel">
         <h3>Статистика преподавания</h3>
-        <div className="teacher-performance-grid">
+        <div className="teacher-performance-grid" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:12}}>
           <div><small>Домашних заданий выдано</small><b>{assignments.filter(a=>a.teacher_id===userId).length}</b></div>
           <div><small>Ожидают проверки</small><b>{assignments.filter(a=>a.teacher_id===userId&&a.submission?.status==="submitted").length}</b></div>
           <div><small>Проверено</small><b>{assignments.filter(a=>a.teacher_id===userId&&a.submission?.status==="reviewed").length}</b></div>
@@ -384,7 +384,7 @@ export default function UmlivoHub({ userId, isFounder, teacherApproved, onToast,
         </div>
         <div className="teacher-performance-progress">
           <div><b>Доля завершённых занятий</b><strong>{lessons.filter(l=>l.teacher_id===userId).length?Math.round(lessons.filter(l=>l.teacher_id===userId&&l.status==="completed").length/lessons.filter(l=>l.teacher_id===userId).length*100):0}%</strong></div>
-          <div className="teacher-performance-track"><i style={{width:(lessons.filter(l=>l.teacher_id===userId).length?Math.round(lessons.filter(l=>l.teacher_id===userId&&l.status==="completed").length/lessons.filter(l=>l.teacher_id===userId).length*100):0)+"%"}}/></div>
+          <div className="teacher-performance-track" style={{height:9,background:"var(--border,#e7e7ef)",borderRadius:99,overflow:"hidden",marginTop:8}}><i style={{display:"block",height:"100%",background:"var(--accent,#7655d9)",borderRadius:99,width:(lessons.filter(l=>l.teacher_id===userId).length?Math.round(lessons.filter(l=>l.teacher_id===userId&&l.status==="completed").length/lessons.filter(l=>l.teacher_id===userId).length*100):0)+"%"}}/></div>
           <small>Расчёт учитывает все занятия, назначенные тебе, включая ожидающие и отменённые.</small>
         </div>
       </div>
