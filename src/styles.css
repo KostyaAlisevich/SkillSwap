@@ -452,3 +452,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 
 .calendar-week-controls{display:flex;align-items:center;gap:8px}
 .calendar-week-controls button{width:27px;height:27px;border:1px solid #e7e3f1;border-radius:8px;background:#fff;color:#5e4ca0;font-size:18px;line-height:1}
+
+
+.teacher-profile-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.teacher-profile-stats>span{display:grid;gap:3px;padding:11px;border:1px solid #eceaf3;border-radius:10px;background:#fbfaff}
+.teacher-profile-stats b{font-size:18px;color:#4d3e89}
+.teacher-profile-stats small{font-size:10px;color:#81889a}
+.teacher-sample-lesson{max-height:240px;overflow:auto;padding:12px;border:1px solid #e8e4f0;border-radius:10px;background:#faf9fd;color:#626b7e;font-size:11px;line-height:1.65;white-space:pre-wrap}
