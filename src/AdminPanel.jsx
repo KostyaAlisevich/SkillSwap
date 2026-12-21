@@ -19,6 +19,7 @@ export default function AdminPanel({ onToast, isFounder = false }) {
   const [teacherAges,setTeacherAges]=useState({});
   const [teacherSpecialties,setTeacherSpecialties]=useState({});
   const [teacherAbouts,setTeacherAbouts]=useState({});
+  const [trustedContentGranted,setTrustedContentGranted]=useState(false);
 
   const load=async()=>{
     setBusy(true);
@@ -56,7 +57,11 @@ export default function AdminPanel({ onToast, isFounder = false }) {
 
   const openUserDetails=async user=>{
     setDetailsBusy(true);setSelectedUserDetails({loading:true,user});
-    const {data,error}=await supabase.rpc("admin_get_user_details",{p_user_id:user.user_id});
+    const [{data,error},{data:trustedRow}]=await Promise.all([
+      supabase.rpc("admin_get_user_details",{p_user_id:user.user_id}),
+      supabase.from("trusted_course_creators").select("user_id").eq("user_id",user.user_id).maybeSingle()
+    ]);
+    setTrustedContentGranted(Boolean(trustedRow));
     setDetailsBusy(false);
     if(error){setSelectedUserDetails(null);return onToast?.("Не удалось загрузить статистику: "+error.message);}
     setSelectedUserDetails({user,data});
@@ -99,6 +104,22 @@ export default function AdminPanel({ onToast, isFounder = false }) {
     if(error)return onToast?.("Не удалось изменить роль учителя: "+error.message);
     onToast?.(active?"Роль учителя снята.":"Роль учителя выдана без заявки.");
     await openUserDetails(user);await load();
+  };
+
+  const toggleTrustedContentAccess=async()=>{
+    const item=selectedUserDetails;
+    if(!item?.data)return;
+    const user=item.user;
+    if(!item.data.teacher?.active)return onToast?.("Сначала выдай пользователю роль учителя.");
+    if(!window.confirm(trustedContentGranted?"Забрать право создавать курсы и тесты?":"Выдать доверенному учителю право создавать курсы и тесты?"))return;
+    setBusy(true);
+    const result=trustedContentGranted
+      ? await supabase.from("trusted_course_creators").delete().eq("user_id",user.user_id)
+      : await supabase.from("trusted_course_creators").insert({user_id:user.user_id,granted_by:(await supabase.auth.getUser()).data.user.id});
+    setBusy(false);
+    if(result.error)return onToast?.("Не удалось изменить доступ: "+result.error.message);
+    setTrustedContentGranted(!trustedContentGranted);
+    onToast?.(trustedContentGranted?"Доступ к созданию курсов и тестов отозван.":"Доступ к созданию курсов и тестов выдан.");
   };
 
   const adjustCoins=async user=>{
@@ -175,6 +196,7 @@ export default function AdminPanel({ onToast, isFounder = false }) {
             <label>Time Coins<input type="number" min="0" step="0.01" value={edit.coins??""} onChange={e=>setStatsEdits(v=>({...v,[user.user_id]:{...edit,coins:e.target.value}}))}/></label>
           </div><label>Достижения (JSON-массив ID)<textarea rows="4" value={edit.achievements??"[]"} onChange={e=>setStatsEdits(v=>({...v,[user.user_id]:{...edit,achievements:e.target.value}}))}/></label><label>Причина изменения<input value={statsReasons[user.user_id]||""} onChange={e=>setStatsReasons(v=>({...v,[user.user_id]:e.target.value}))} maxLength="200" placeholder="Например: исправление ошибки начисления"/></label><button className="primary" disabled={busy} onClick={()=>saveUserStats(user)}><Save/> Сохранить статистику</button><small>Уровень пересчитывается автоматически на основе XP. Счётчики заданий, занятий и отзывов показываются по реальным записям базы.</small></div>
           <div className="admin-user-edit-stats"><h3><GraduationCap/> Роль учителя</h3><p>{t.active?"У пользователя есть роль учителя.":"Роль учителя не выдана."} {t.application_id?"Роль получена по заявке.":t.active?"Роль выдана вручную.":"Можно выдать без заявки."}</p>{!t.active&&<label>Возраст пользователя (подтверждение 18+)<input type="number" min="18" max="100" value={teacherAges[user.user_id]||""} onChange={e=>setTeacherAges(v=>({...v,[user.user_id]:e.target.value}))} placeholder="18 или старше"/></label>}<label>Специализация<input value={teacherSpecialties[user.user_id]||""} onChange={e=>setTeacherSpecialties(v=>({...v,[user.user_id]:e.target.value}))} maxLength="100"/></label><label>Описание учителя<textarea rows="3" value={teacherAbouts[user.user_id]||""} onChange={e=>setTeacherAbouts(v=>({...v,[user.user_id]:e.target.value}))} maxLength="1200"/></label><button className={t.active?"danger":"secondary"} disabled={busy} onClick={toggleTeacherRole}>{t.active?<><Minus/> Забрать роль учителя</>:<><Award/> Выдать роль учителя без заявки</>}</button></div>
+          <div className="admin-user-edit-stats"><h3>Доступ к созданию контента</h3><p>{trustedContentGranted?"Доверенный учитель: может создавать курсы и тесты.":"Обычный учитель: может проводить занятия, но не создавать курсы и тесты."}</p><button className={trustedContentGranted?"danger":"primary"} disabled={busy||!t.active} onClick={toggleTrustedContentAccess}>{trustedContentGranted?"Забрать доступ к курсам и тестам":"Выдать доступ к курсам и тестам"}</button>{!t.active&&<small>Сначала выдай роль учителя и подтверди возраст 18+.</small>}</div>
           </>;
         })()}</>}
       </section>
