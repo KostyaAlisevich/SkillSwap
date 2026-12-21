@@ -17,7 +17,7 @@ const tabs = [
 ];
 const friendlyError = (error) => error?.message || "Не удалось выполнить действие.";
 
-export default function LearningWorkspace({ userId, teacherApproved, onToast, onOpenCourse, activeTab, onTabChange }) {
+export default function LearningWorkspace({ userId, teacherApproved, onToast, onOpenCourse, activeTab, onTabChange, requestedTestCourseId }) {
   const [tab, setTab] = useState(activeTab || "my");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -75,12 +75,14 @@ export default function LearningWorkspace({ userId, teacherApproved, onToast, on
         const courseMap = new Map();
         [...owned.filter(c => c.status === "published").map(c => ({ ...c, isAuthor: true })), ...enrolled.map(e => e.courses).filter(Boolean).map(c => ({ ...c, isAuthor: false }))].forEach(c => { if (!courseMap.has(c.id)) courseMap.set(c.id, c); });
         setTestCourses([...courseMap.values()]);
-        if (!testCourseId && courseMap.size) setTestCourseId([...courseMap.keys()][0]);
+        if (requestedTestCourseId && courseMap.has(requestedTestCourseId)) setTestCourseId(requestedTestCourseId);
+        else if (!testCourseId && courseMap.size) setTestCourseId([...courseMap.keys()][0]);
       }
     } catch (e) { setError(friendlyError(e)); }
   };
   useEffect(() => { loadTab(); }, [tab, userId]);
   useEffect(() => { if (activeTab && activeTab !== tab) setTab(activeTab); }, [activeTab]);
+  useEffect(() => { if (requestedTestCourseId) setTestCourseId(requestedTestCourseId); }, [requestedTestCourseId]);
   useEffect(() => { if (tab === "community" && communityId) { listCommunityPosts(communityId).then(setPosts).catch(notifyError); const timer = setInterval(() => listCommunityPosts(communityId).then(setPosts).catch(() => {}), 7000); return () => clearInterval(timer); } }, [communityId, tab]);
   useEffect(() => { if (aiConversationId) listAiMessages(aiConversationId).then(setAiMessages).catch(notifyError); }, [aiConversationId]);
   useEffect(() => { if (tab === "live" && activeLiveChat) { listLiveMessages(activeLiveChat).then(setLiveMessages).catch(notifyError); const timer = setInterval(() => listLiveMessages(activeLiveChat).then(setLiveMessages).catch(() => {}), 3000); return () => clearInterval(timer); } }, [activeLiveChat, tab]);
