@@ -13,7 +13,6 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const [blockedIds,setBlockedIds]=useState([]);
   const [applications,setApplications]=useState([]);
   const [myApplication,setMyApplication]=useState(null);
-  const [myReviews,setMyReviews]=useState([]);
   const [reviewedLessonIds,setReviewedLessonIds]=useState([]);
   const [lessons,setLessons]=useState([]);
   const [notifications,setNotifications]=useState([]);
@@ -21,7 +20,7 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const [query,setQuery]=useState("");
   const [selectedTeacher,setSelectedTeacher]=useState(null);
   const [busy,setBusy]=useState(false);
-  const [application,setApplication]=useState({first_name:"",last_name:"",age:"",specialty:"",about:"",strengths:"",improvements:"",contact_email:""});
+  const [application,setApplication]=useState({first_name:"",last_name:"",age:"",specialty:"",about:"",strengths:"",experience:"",sample_lesson:"",contact_email:""});
   const [lessonForm,setLessonForm]=useState({title:"",details:"",starts_at:"",duration_minutes:30,guardian_acknowledged:false});
   const [reviewing,setReviewing]=useState(null);
   const [reviewRating,setReviewRating]=useState(5);
@@ -39,7 +38,6 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     const jobs=[
       supabase.rpc("umlivo_teacher_directory"),
       supabase.from("teacher_applications").select("*").eq("user_id",userId).order("created_at",{ascending:false}).limit(1),
-      supabase.from("request_reviews").select("rating").eq("recipient_id",userId),
       supabase.from("teacher_lessons").select("*").or("teacher_id.eq."+userId+",learner_id.eq."+userId).order("starts_at",{ascending:true}),
       supabase.from("teacher_lesson_reviews").select("lesson_id").eq("learner_id",userId),
       supabase.from("notifications").select("*").eq("user_id",userId).order("created_at",{ascending:false}).limit(40),
@@ -50,12 +48,11 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
     ];
     if(isFounder)jobs.push(supabase.from("teacher_applications").select("*").eq("status","pending").order("created_at",{ascending:true}));
     const results=await Promise.all(jobs);
-    const [directory,ownApp,reviews,lessonRows,learnerReviews,notes,academy,profiles,follows,blocks,founderApps]=results;
+    const [directory,ownApp,lessonRows,learnerReviews,notes,academy,profiles,follows,blocks,founderApps]=results;
     const failed=results.find(x=>x.error);
     if(failed)onToast?.("Не удалось загрузить раздел: "+errorText(failed.error));
     setTeachers(directory.data||[]);
     setMyApplication(ownApp.data?.[0]||null);
-    setMyReviews(reviews.data||[]);
     setLessons(lessonRows.data||[]);
     setReviewedLessonIds((learnerReviews.data||[]).map(r=>r.lesson_id));
     setNotifications(notes.data||[]);
@@ -113,17 +110,16 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
   const filteredTeachers=useMemo(()=>teachers.filter(t=>t.user_id!==userId&&!blockedIds.includes(t.user_id)&&[t.display_name,t.specialty,t.about].join(" ").toLowerCase().includes(query.toLowerCase())),[teachers,query,blockedIds,userId]);
   const filteredPeople=useMemo(()=>people.filter(p=>p.user_id!==userId&&!blockedIds.includes(p.user_id)&&((p.skills_offered||[]).join(" ").toLowerCase().includes(query.toLowerCase())||p.display_name.toLowerCase().includes(query.toLowerCase()))),[people,query,blockedIds,userId]);
   const toggleFollow=async id=>{const next=!followedIds.includes(id);const {error}=await supabase.rpc("umlivo_follow_user",{p_target:id,p_follow:next});if(error)return onToast?.(errorText(error));setFollowedIds(old=>next?[...old,id]:old.filter(x=>x!==id));};
-  const reviewAverage=useMemo(()=>myReviews.length?myReviews.reduce((n,r)=>n+Number(r.rating),0)/myReviews.length:0,[myReviews]);
-  const canApply=myReviews.length>=10&&Math.abs(reviewAverage-5)<0.000001&&myApplication?.status!=="pending"&&myApplication?.status!=="approved";
+  const canApply=myApplication?.status!=="pending"&&myApplication?.status!=="approved";
 
   const submitApplication=async e=>{
     e.preventDefault();
     if(Number(application.age)<18)return onToast?.("Подать заявку могут только пользователи от 18 лет.");
     setBusy(true);
-    const {error}=await supabase.rpc("umlivo_apply_teacher",{
+    const {error}=await supabase.rpc("umlivo_apply_teacher_v2",{
       p_first_name:application.first_name,p_last_name:application.last_name,p_age:Number(application.age),
       p_specialty:application.specialty,p_about:application.about,p_strengths:application.strengths,
-      p_improvements:application.improvements,p_contact_email:application.contact_email
+      p_experience:application.experience,p_sample_lesson:application.sample_lesson,p_contact_email:application.contact_email
     });
     setBusy(false);
     if(error)return onToast?.(errorText(error));
@@ -235,20 +231,22 @@ export default function UmlivoHub({ userId, isFounder, onToast, onBalanceChanged
       <section className="panel teacher-apply"><h3>Стать учителем Umlivo</h3>
         {myApplication&&myApplication.status!=="rejected"?<p className="muted">Последняя заявка: <b>{myApplication.status==="pending"?"На рассмотрении":"Одобрена"}</b>{myApplication.decision_reason?" · "+myApplication.decision_reason:""}</p>
         :canApply?<form className="hub-form" onSubmit={submitApplication}>
-          <p className="muted">Критерии приглашения выполнены: минимум 10 отзывов за выполненные задания в ленте со средней оценкой 5.0. Укажи свой возраст в заявке. Заявку рассматривает только основатель.</p>
-          <div className="hub-form-grid"><label>Имя<input required maxLength="60" value={application.first_name} onChange={e=>setApplication(v=>({...v,first_name:e.target.value}))}/></label><label>Фамилия<input required maxLength="60" value={application.last_name} onChange={e=>setApplication(v=>({...v,last_name:e.target.value}))}/></label><label>Возраст (для подачи заявки — от 18 лет)<input required type="number" min="18" max="100" value={application.age} onChange={e=>setApplication(v=>({...v,age:e.target.value}))}/></label><label>Специальность<input required maxLength="100" value={application.specialty} onChange={e=>setApplication(v=>({...v,specialty:e.target.value}))}/></label></div>
-          <label>О себе<textarea required minLength="20" maxLength="1200" value={application.about} onChange={e=>setApplication(v=>({...v,about:e.target.value}))}/></label>
-          <label>Сильные стороны<textarea required maxLength="600" value={application.strengths} onChange={e=>setApplication(v=>({...v,strengths:e.target.value}))}/></label>
-          <label>Что хочешь улучшить<textarea required maxLength="600" value={application.improvements} onChange={e=>setApplication(v=>({...v,improvements:e.target.value}))}/></label>
+          <p className="muted">Подать заявку может любой пользователь от 18 лет. Отзывы, рейтинг, стаж преподавания и экзамены не требуются. Основатель рассмотрит описание знаний и пример учебного материала.</p>
+          <div className="hub-form-grid"><label>Имя<input required maxLength="60" value={application.first_name} onChange={e=>setApplication(v=>({...v,first_name:e.target.value}))}/></label><label>Фамилия<input required maxLength="60" value={application.last_name} onChange={e=>setApplication(v=>({...v,last_name:e.target.value}))}/></label><label>Возраст (от 18 лет)<input required type="number" min="18" max="100" value={application.age} onChange={e=>setApplication(v=>({...v,age:e.target.value}))}/></label><label>Направление преподавания<input required maxLength="100" value={application.specialty} onChange={e=>setApplication(v=>({...v,specialty:e.target.value}))}/></label></div>
+          <label>Расскажи о себе и почему хочешь преподавать<textarea required minLength="20" maxLength="1200" value={application.about} onChange={e=>setApplication(v=>({...v,about:e.target.value}))}/></label>
+          <label>Какие знания и навыки ты будешь преподавать?<textarea required minLength="20" maxLength="1200" value={application.strengths} onChange={e=>setApplication(v=>({...v,strengths:e.target.value}))}/></label>
+          <label>Опыт в этой области (необязательно)<textarea maxLength="1200" value={application.experience} onChange={e=>setApplication(v=>({...v,experience:e.target.value}))} placeholder="Можно указать личные проекты, обучение или практику. Если опыта нет — оставь поле пустым."/></label>
+          <label>Пример собственного урока (обязательно)<textarea required minLength="80" maxLength="6000" value={application.sample_lesson} onChange={e=>setApplication(v=>({...v,sample_lesson:e.target.value}))} placeholder="Напиши небольшой учебный материал: объяснение темы, пример и небольшое практическое задание."/></label>
           <label>Контактная почта<input required type="email" value={application.contact_email} onChange={e=>setApplication(v=>({...v,contact_email:e.target.value}))}/></label>
+          <label className="guardian-ack"><input required type="checkbox"/> Подтверждаю, что мне исполнилось 18 лет.</label>
           <button className="primary" disabled={busy}>Отправить заявку</button>
-        </form>:<p className="muted">Приглашение появится после 10 отзывов за выполненные задания в ленте со средней оценкой 5.0. Сейчас: {myReviews.length}/10 отзывов, средняя оценка {reviewAverage.toFixed(2)}. Отзывы о занятиях здесь не учитываются.</p>}
+        </form>:<p className="muted">Подать заявку может любой пользователь от 18 лет. Если предыдущая заявка отклонена, можно отправить новую.</p> после 10 отзывов за выполненные задания в ленте со средней оценкой 5.0. Сейчас: {myReviews.length}/10 отзывов, средняя оценка {reviewAverage.toFixed(2)}. Отзывы о занятиях здесь не учитываются.</p>}
       </section>
     </section>}
 
     {tab==="skills"&&<section className="hub-section"><h2>Каталог навыков</h2><p className="muted">Ищи людей по тому, чем они готовы поделиться.</p><label className="search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Имя или навык…"/></label><div className="skill-directory">{filteredPeople.map(p=><article className="panel skill-person" key={p.user_id}><div><b>{p.display_name}</b><small>Уровень {p.level} · {p.xp} XP</small><div className="tags">{(p.skills_offered||[]).map(skill=><span key={skill}>{skill}</span>)}</div></div><button className="secondary" onClick={()=>toggleFollow(p.user_id)}>{followedIds.includes(p.user_id)?"★ В избранном":"☆ В избранное"}</button></article>)}</div>{!filteredPeople.length&&<div className="empty">По этому запросу никого не найдено.</div>}</section>}
     {tab==="leaderboard"&&<section className="panel hub-section"><h2>Рейтинг участников</h2><p className="muted">Опыт начисляется за завершённую помощь и обучение.</p><div className="leaderboard-list">{[...people].sort((a,b)=>Number(b.xp||0)-Number(a.xp||0)).slice(0,20).map((p,i)=><article className="leaderboard-row" key={p.user_id}><strong>{i+1}</strong><span>{p.display_name}</span><small>Уровень {p.level}</small><b>{p.xp} XP</b></article>)}</div></section>}
-    {tab==="applications"&&isFounder&&<section className="panel hub-section"><h2>Заявки на статус учителя</h2>{applications.map(app=><article className="application-card" key={app.id}><div><b>{app.first_name} {app.last_name} · {app.age} лет</b><small>{app.specialty} · {app.contact_email}</small><p>{app.about}</p><p><b>Сильные стороны:</b> {app.strengths}</p><p><b>Зоны роста:</b> {app.improvements}</p><small>Подана: {dateLabel(app.created_at)}</small></div><div className="application-actions"><input value={rejectReasons[app.id]||""} onChange={e=>setRejectReasons(v=>({...v,[app.id]:e.target.value}))} placeholder="Причина отказа (если нужен отказ)"/><button className="primary" disabled={busy} onClick={()=>decideApplication(app,true)}><Check/> Одобрить</button><button className="secondary" disabled={busy} onClick={()=>decideApplication(app,false)}><X/> Отклонить</button></div></article>)}{!applications.length&&<div className="empty">Новых заявок нет.</div>}</section>}
+    {tab==="applications"&&isFounder&&<section className="panel hub-section"><h2>Заявки на статус учителя</h2>{applications.map(app=><article className="application-card" key={app.id}><div><b>{app.first_name} {app.last_name} · {app.age} лет</b><small>{app.specialty} · {app.contact_email}</small><p>{app.about}</p><p><b>Знания и навыки:</b> {app.strengths}</p><p><b>Опыт:</b> {app.experience||"Не указан"}</p><p><b>Пример урока:</b></p><div className="application-sample">{app.sample_lesson||"Не приложен"}</div><small>Подана: {dateLabel(app.created_at)}</small></div><div className="application-actions"><input value={rejectReasons[app.id]||""} onChange={e=>setRejectReasons(v=>({...v,[app.id]:e.target.value}))} placeholder="Причина отказа (если нужен отказ)"/><button className="primary" disabled={busy} onClick={()=>decideApplication(app,true)}><Check/> Одобрить</button><button className="secondary" disabled={busy} onClick={()=>decideApplication(app,false)}><X/> Отклонить</button></div></article>)}{!applications.length&&<div className="empty">Новых заявок нет.</div>}</section>}
 
     {tab==="calendar"&&<section className="hub-section"><h2>Мои занятия</h2><p className="muted">Запросы на занятия, подтверждённые встречи и история обучения.</p><div className="lesson-list">{lessons.map(l=><article className="panel lesson-card" key={l.id}><div><small>{l.teacher_id===userId?"Ты — учитель":"Ты — ученик"}</small><h3>{l.title}</h3><p>{l.details}</p><b>{dateLabel(l.starts_at)} · {l.duration_minutes} минут</b><span className={"lesson-status "+l.status}>{({requested:"Ожидает подтверждения",confirmed:"Подтверждено",completed:"Завершено",cancelled:"Отменено"})[l.status]}</span></div><div className="lesson-actions">
         {l.teacher_id===userId&&l.status==="requested"&&<button className="primary" disabled={busy} onClick={()=>updateLesson(l,"confirmed")}>Подтвердить</button>}
