@@ -383,9 +383,9 @@ export default function UmlivoHub({ userId, isFounder, teacherApproved, onToast,
           <div><small>Возвращено на доработку</small><b>{assignments.filter(a=>a.teacher_id===userId&&a.submission?.status==="returned").length}</b></div>
         </div>
         <div className="teacher-performance-progress">
-          <div><b>Доля завершённых занятий</b><strong>{lessons.filter(l=>l.teacher_id===userId).length?Math.round(lessons.filter(l=>l.teacher_id===userId&&l.status==="completed").length/lessons.filter(l=>l.teacher_id===userId).length*100):0}%</strong></div>
-          <div className="teacher-performance-track" style={{height:9,background:"var(--border,#e7e7ef)",borderRadius:99,overflow:"hidden",marginTop:8}}><i style={{display:"block",height:"100%",background:"var(--accent,#7655d9)",borderRadius:99,width:(lessons.filter(l=>l.teacher_id===userId).length?Math.round(lessons.filter(l=>l.teacher_id===userId&&l.status==="completed").length/lessons.filter(l=>l.teacher_id===userId).length*100):0)+"%"}}/></div>
-          <small>Расчёт учитывает все занятия, назначенные тебе, включая ожидающие и отменённые.</small>
+          <div><b>Доля завершённых занятий</b><strong>{lessons.filter(l=>l.teacher_id===userId&&["completed","cancelled","declined"].includes(l.status)).length?Math.round(lessons.filter(l=>l.teacher_id===userId&&l.status==="completed").length/lessons.filter(l=>l.teacher_id===userId&&["completed","cancelled","declined"].includes(l.status)).length*100):0}%</strong></div>
+          <div className="teacher-performance-track" style={{height:9,background:"var(--border,#e7e7ef)",borderRadius:99,overflow:"hidden",marginTop:8}}><i style={{display:"block",height:"100%",background:"var(--accent,#7655d9)",borderRadius:99,width:(lessons.filter(l=>l.teacher_id===userId&&["completed","cancelled","declined"].includes(l.status)).length?Math.round(lessons.filter(l=>l.teacher_id===userId&&l.status==="completed").length/lessons.filter(l=>l.teacher_id===userId&&["completed","cancelled","declined"].includes(l.status)).length*100):0)+"%"}}/></div>
+          <small>Расчёт учитывает только завершённые и отменённые занятия; активные заявки не влияют на процент.</small>
         </div>
       </div>
       <div className="panel teacher-dashboard-panel"><h3>Ближайшие занятия</h3>
